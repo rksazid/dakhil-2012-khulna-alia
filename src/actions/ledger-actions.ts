@@ -53,10 +53,18 @@ export async function recordMonthlyContributionAction(data: RecordContributionIn
         monthYear: data.monthYear,
       },
       include: {
-        fund: { select: { title: true } },
+        fund: { select: { title: true, slug: true } },
         user: { select: { name: true } },
       },
     });
+
+    if (existing && existing.status === PaymentStatus.VERIFIED && !isManager && isSelf) {
+      return {
+        success: false,
+        error:
+          "এই মাসের চাঁদা ইতিমধ্যেই যাচাইকৃত ও সংরক্ষিত রয়েছে। নতুন সংশোধনের প্রয়োজনে ফান্ড ম্যানেজারের সাথে যোগাযোগ করুন।",
+      };
+    }
 
     // Execute atomic transaction
     const result = await prisma.$transaction(async (tx) => {
@@ -133,12 +141,12 @@ export async function recordMonthlyContributionAction(data: RecordContributionIn
 
     // Log activity
     const contributor = await prisma.user.findUnique({
-      where: { id: data.userId },
+      where: { id: targetUserId },
       select: { name: true },
     });
     const fund = await prisma.fund.findUnique({
       where: { id: data.fundId },
-      select: { title: true },
+      select: { title: true, slug: true },
     });
 
     await logActivity({
@@ -154,15 +162,36 @@ export async function recordMonthlyContributionAction(data: RecordContributionIn
         amount: data.amountPaid,
         status: targetStatus,
         paymentMethod: data.paymentMethod,
-        summary: `${contributor?.name}-এর ${data.monthYear} মাসের ৳${data.amountPaid} চাঁদা (${data.paymentMethod}) ${targetStatus === PaymentStatus.VERIFIED ? "যাচাইকৃত" : "পেন্ডিং"} হিসেবে সংরক্ষিত হয়েছে।`,
+        summary: `${contributor?.name || "সদস্য"}-এর ${data.monthYear} মাসের ৳${data.amountPaid} চাঁদা (${data.paymentMethod}) ${targetStatus === PaymentStatus.VERIFIED ? "যাচাইকৃত" : "পেন্ডিং"} হিসেবে সংরক্ষিত হয়েছে।`,
       },
     });
 
     revalidatePath("/admin/ledger");
     revalidatePath("/admin/payments");
     revalidatePath("/dashboard");
-    revalidatePath(`/funds/${data.fundId}`);
-    return { success: true, contribution: result };
+    revalidatePath("/funds");
+    if (fund?.slug) {
+      revalidatePath(`/funds/${fund.slug}`);
+    }
+    revalidatePath("/ledger/share", "layout");
+
+    return {
+      success: true,
+      contribution: {
+        id: result.id,
+        fundId: result.fundId,
+        userId: result.userId,
+        monthYear: result.monthYear,
+        amountPaid: Number(result.amountPaid),
+        paymentMethod: result.paymentMethod,
+        transactionId: result.transactionId,
+        receiptUrl: result.receiptUrl,
+        status: result.status,
+        note: result.note,
+        createdAt: result.createdAt.toISOString(),
+        updatedAt: result.updatedAt.toISOString(),
+      },
+    };
   } catch (err: unknown) {
     console.error("Record contribution error:", err);
     return { success: false, error: "চাঁদা এন্ট্রি করতে ব্যর্থ হয়েছে।" };

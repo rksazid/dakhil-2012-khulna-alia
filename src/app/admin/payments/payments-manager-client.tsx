@@ -118,22 +118,26 @@ export function PaymentsManagerClient({
   const handleDirectEntry = (e: React.FormEvent) => {
     e.preventDefault();
     startTransition(async () => {
-      const res = await recordMonthlyContributionAction({
-        fundId: entryFundId,
-        userId: entryUserId,
-        monthYear: entryMonth,
-        amountPaid: Number(entryAmount),
-        paymentMethod: entryMethod,
-        transactionId: entryTrxId || undefined,
-        status: PaymentStatus.VERIFIED,
-        note: entryNote || "অ্যাডমিন কর্তৃক সরাসরি এন্ট্রি",
-      });
+      try {
+        const res = await recordMonthlyContributionAction({
+          fundId: entryFundId,
+          userId: entryUserId,
+          monthYear: entryMonth,
+          amountPaid: Number(entryAmount),
+          paymentMethod: entryMethod,
+          transactionId: entryTrxId || undefined,
+          status: PaymentStatus.VERIFIED,
+          note: entryNote || "অ্যাডমিন কর্তৃক সরাসরি এন্ট্রি",
+        });
 
-      if (res.success) {
-        setFeedback({ type: "success", message: "সরাসরি চাঁদা এন্ট্রি ও তহবিল স্থিতি হালনাগাদ সম্পন্ন!" });
-        setIsDirectEntryOpen(false);
-      } else {
-        setFeedback({ type: "error", message: res.error || "এন্ট্রি ব্যর্থ।" });
+        if (res.success) {
+          setFeedback({ type: "success", message: "সরাসরি চাঁদা এন্ট্রি ও তহবিল স্থিতি হালনাগাদ সম্পন্ন!" });
+          setIsDirectEntryOpen(false);
+        } else {
+          setFeedback({ type: "error", message: res.error || "এন্ট্রি ব্যর্থ।" });
+        }
+      } catch {
+        setFeedback({ type: "error", message: "এন্ট্রি করতে সমস্যা হয়েছে।" });
       }
     });
   };
@@ -393,7 +397,8 @@ export function PaymentsManagerClient({
                     value={entryAmount}
                     onChange={(e) => setEntryAmount(parseFloat(e.target.value) || 0)}
                     required
-                    min={50}
+                    min={1}
+                    step="any"
                     className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl font-bold text-emerald-800"
                   />
                 </div>

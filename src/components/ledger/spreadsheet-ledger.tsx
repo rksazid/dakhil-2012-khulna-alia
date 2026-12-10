@@ -278,15 +278,23 @@ export function SpreadsheetLedger({
   const handleSaveCell = () => {
     if (!selectedCell) return;
     startTransition(async () => {
-      await updateLedgerCellAction(
-        fundId,
-        selectedCell.member.id,
-        selectedCell.month,
-        editAmount,
-        editStatus,
-        editMethod
-      );
-      setSelectedCell(null);
+      try {
+        const res = await updateLedgerCellAction(
+          fundId,
+          selectedCell.member.id,
+          selectedCell.month,
+          editAmount,
+          editStatus,
+          editMethod
+        );
+        if (!res.success) {
+          alert(res.error || "চাঁদা আপডেট ব্যর্থ হয়েছে।");
+          return;
+        }
+        setSelectedCell(null);
+      } catch {
+        alert("চাঁদা আপডেট করতে সমস্যা হয়েছে।");
+      }
     });
   };
 
@@ -600,6 +608,8 @@ export function SpreadsheetLedger({
                 </label>
                 <input
                   type="number"
+                  min={0}
+                  step="any"
                   value={editAmount}
                   onChange={(e) => setEditAmount(parseFloat(e.target.value) || 0)}
                   className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500 font-semibold text-slate-800"
@@ -800,12 +810,12 @@ export function SpreadsheetLedger({
                 <input
                   type="number"
                   min={0}
-                  step={50}
+                  step="any"
                   required
                   value={commitmentInput}
                   onChange={(e) => setCommitmentInput(e.target.value)}
                   className="w-full px-3 py-2 text-sm font-bold font-mono border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
-                  placeholder="যেমন: 500"
+                  placeholder="যেকোনো পরিমাণ (যেমন: 120, 500)"
                   autoFocus
                 />
                 <div className="flex flex-wrap gap-1.5 mt-2">

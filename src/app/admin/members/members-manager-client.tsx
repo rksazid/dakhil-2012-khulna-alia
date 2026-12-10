@@ -944,11 +944,11 @@ export function MembersManagerClient({
                     <input
                       type="number"
                       min={0}
-                      step={50}
+                      step="any"
                       name="committedAmount"
                       value={editCommitment}
                       onChange={(e) => setEditCommitment(e.target.value)}
-                      placeholder="যেমন: 500"
+                      placeholder="যেকোনো পরিমাণ (যেমন: 120, 500)"
                       className="flex-1 px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white font-mono font-bold"
                     />
                     <div className="flex items-center gap-1 flex-wrap">
@@ -1276,9 +1276,9 @@ export function MembersManagerClient({
                   <input
                     type="number"
                     name="initialCommitment"
-                    placeholder="যেমন: ১০০ বা ২০০"
+                    placeholder="যেকোনো পরিমাণ (যেমন: ১২৫ বা ২০০)"
                     min="0"
-                    step="50"
+                    step="any"
                     className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl"
                   />
                 </div>

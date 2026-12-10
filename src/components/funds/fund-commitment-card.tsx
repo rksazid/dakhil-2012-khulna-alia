@@ -96,10 +96,10 @@ export function FundCommitmentCard({
     setFeedback(null);
 
     const finalAmount = isCustomAmount ? Number(customAmountVal) : selectedAmount;
-    if (!finalAmount || isNaN(finalAmount) || finalAmount < 50) {
+    if (!finalAmount || isNaN(finalAmount) || finalAmount <= 0) {
       setFeedback({
         type: "error",
-        message: "অনুগ্রহ করে কমপক্ষে ৫০ টাকা বা তার বেশি অঙ্ক নির্ধারণ করুন।",
+        message: "অনুগ্রহ করে ১ টাকা বা তার বেশি সঠিক অঙ্ক নির্ধারণ করুন।",
       });
       return;
     }
@@ -165,26 +165,36 @@ export function FundCommitmentCard({
     }
 
     startTransition(async () => {
-      const res = await recordMonthlyContributionAction({
-        fundId,
-        monthYear: payMonth,
-        amountPaid: Number(payAmount),
-        paymentMethod: payMethod,
-        transactionId: payTrxId.trim() || undefined,
-        receiptUrl: payReceiptUrl.trim() || undefined,
-        note: payNote.trim() || undefined,
-      });
-
-      if (res.success && res.contribution) {
-        setSubmittedPayment({
-          id: res.contribution.id,
+      try {
+        const res = await recordMonthlyContributionAction({
+          fundId,
+          monthYear: payMonth,
+          amountPaid: Number(payAmount),
+          paymentMethod: payMethod,
+          transactionId: payTrxId.trim() || undefined,
+          receiptUrl: payReceiptUrl.trim() || undefined,
+          note: payNote.trim() || undefined,
         });
-        setIsPayModalOpen(false);
-        setPayTrxId("");
-        setPayReceiptUrl("");
-        setPayNote("");
-      } else {
-        alert(res.error || "চাঁদা এন্ট্রি জমা দিতে সমস্যা হয়েছে।");
+
+        if (res.success && res.contribution) {
+          setSubmittedPayment({
+            id: res.contribution.id,
+          });
+          setIsPayModalOpen(false);
+          setPayTrxId("");
+          setPayReceiptUrl("");
+          setPayNote("");
+        } else {
+          setFeedback({
+            type: "error",
+            message: res.error || "চাঁদা এন্ট্রি জমা দিতে সমস্যা হয়েছে।",
+          });
+        }
+      } catch {
+        setFeedback({
+          type: "error",
+          message: "চাঁদা এন্ট্রি জমা দিতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
+        });
       }
     });
   };
@@ -443,10 +453,10 @@ export function FundCommitmentCard({
                     </span>
                     <input
                       type="number"
-                      min={50}
-                      step={50}
+                      min={1}
+                      step="any"
                       required
-                      placeholder="পরিমাণ (যেমন: ৭০০)"
+                      placeholder="যেকোনো পরিমাণ (যেমন: 120)"
                       value={customAmountVal}
                       onChange={(e) => setCustomAmountVal(e.target.value)}
                       className="w-full pl-7 pr-3 py-1.5 text-xs font-bold border border-emerald-400 rounded-lg focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
@@ -571,6 +581,12 @@ export function FundCommitmentCard({
             )}
 
             <form onSubmit={handlePaymentSubmit} className="space-y-3.5">
+              {feedback?.type === "error" && (
+                <div className="p-3 rounded-xl bg-red-50 text-red-900 border border-red-200 text-xs font-semibold flex items-center gap-2">
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                  <span>{feedback.message}</span>
+                </div>
+              )}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
@@ -595,7 +611,8 @@ export function FundCommitmentCard({
                   </label>
                   <input
                     type="number"
-                    min={50}
+                    min={1}
+                    step="any"
                     required
                     value={payAmount}
                     onChange={(e) => setPayAmount(Number(e.target.value))}
