@@ -42,7 +42,8 @@ export default async function AdminOverviewPage() {
   const totalCollected = Number(verifiedAgg._sum.amountPaid || 0);
   const totalSpent = Number(expenseAgg._sum.amount || 0);
   const netBalance = funds.reduce((sum, f) => sum + Number(f.currentBalance), 0);
-  const memberCount = await prisma.user.count({ where: { isActive: true } });
+  const memberCount = await prisma.user.count({ where: { isActive: true, isAnonymous: false } });
+  const anonymousDonorCount = await prisma.user.count({ where: { isActive: true, isAnonymous: true } });
 
   // 3. Pending Contributions
   const pendingContributions = await prisma.monthlyContribution.findMany({
@@ -133,7 +134,10 @@ export default async function AdminOverviewPage() {
           <p className="text-2xl font-black text-slate-900 mt-1">
             {toBengaliNumber(memberCount)} জন
           </p>
-          <span className="text-[11px] text-slate-400 font-medium">সক্রিয় ডিরেক্টরি প্রোফাইল</span>
+          <span className="text-[11px] text-slate-400 font-medium">
+            সক্রিয় ডিরেক্টরি প্রোফাইল
+            {anonymousDonorCount > 0 ? ` (+${toBengaliNumber(anonymousDonorCount)} গোপন দাতা)` : ""}
+          </span>
         </div>
       </div>
 

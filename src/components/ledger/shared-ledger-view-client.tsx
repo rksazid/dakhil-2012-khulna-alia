@@ -127,7 +127,7 @@ export function SharedLedgerViewClient({
       return [
         idx + 1,
         `"${m.name}"`,
-        `"${m.phone.startsWith("offline_") ? "সংরক্ষিত নেই" : m.phone}"`,
+        `"${!m.phone || m.phone.startsWith("offline_") || m.phone.startsWith("anon_") ? "সংরক্ষিত নেই" : m.phone}"`,
         m.classRoll ? `"${m.classRoll}"` : "-",
         m.committedAmount || 0,
         ...monthValues,
@@ -584,7 +584,9 @@ export function SharedLedgerViewClient({
                         {member.name}
                       </td>
                       <td className="py-2 px-4 font-mono text-slate-600 border-r border-slate-100">
-                        {member.phone.startsWith("offline_") ? "সংরক্ষিত নেই" : member.phone}
+                        {!member.phone || member.phone.startsWith("offline_") || member.phone.startsWith("anon_")
+                          ? "সংরক্ষিত নেই"
+                          : member.phone}
                       </td>
                       <td className="py-2 px-3 text-center border-r border-slate-100 font-semibold text-slate-600">
                         {member.committedAmount ? formatCurrency(member.committedAmount) : "-"}

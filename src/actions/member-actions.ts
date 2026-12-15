@@ -12,12 +12,13 @@ export async function createMemberAction(formData: FormData) {
     const admin = await requireRole([Role.SUPER_ADMIN]);
 
     const name = (formData.get("name") as string)?.trim();
-    const phone = (formData.get("phone") as string)?.trim();
+    const rawPhone = (formData.get("phone") as string)?.trim();
     const email = (formData.get("email") as string)?.trim() || null;
     const rawPassword = (formData.get("password") as string)?.trim();
     const password = rawPassword && rawPassword.length >= 6 ? rawPassword : "Password123!";
     const role = (formData.get("role") as Role) || Role.MEMBER;
     const userType = (formData.get("userType") as string)?.trim() || "BATCH_MEMBER";
+    const isAnonymous = userType === "ANONYMOUS" || formData.get("isAnonymous") === "true";
     const bloodGroup = (formData.get("bloodGroup") as string)?.trim() || null;
     const studentGroup = (formData.get("studentGroup") as string)?.trim() || null;
     const classRoll = (formData.get("classRoll") as string)?.trim() || null;
@@ -33,14 +34,20 @@ export async function createMemberAction(formData: FormData) {
     const initialFundId = (formData.get("initialFundId") as string)?.trim() || null;
     const initialCommitment = parseFloat(formData.get("initialCommitment") as string) || 0;
 
-    if (!name || !phone) {
+    if (!name || (!isAnonymous && !rawPhone)) {
       return { success: false, error: "সদস্যের নাম এবং মোবাইল নম্বর আবশ্যক।" };
     }
 
+    const phone =
+      rawPhone ||
+      `anon_${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+
     // Check unique phone
-    const existingPhone = await prisma.user.findUnique({ where: { phone } });
-    if (existingPhone) {
-      return { success: false, error: "এই মোবাইল নম্বর দিয়ে ইতিমধ্যে একজন সদস্য নিবন্ধিত আছেন।" };
+    if (!phone.startsWith("anon_") && !phone.startsWith("offline_")) {
+      const existingPhone = await prisma.user.findUnique({ where: { phone } });
+      if (existingPhone) {
+        return { success: false, error: "এই মোবাইল নম্বর দিয়ে ইতিমধ্যে একজন সদস্য নিবন্ধিত আছেন।" };
+      }
     }
 
     // Check unique email
@@ -74,6 +81,10 @@ export async function createMemberAction(formData: FormData) {
         permanentAddress,
         bio,
         isActive: true,
+        isClaimed: !isAnonymous && !phone.startsWith("offline_"),
+        isAnonymous,
+        showPhoneInDirectory: !isAnonymous,
+        showEmailInDirectory: !isAnonymous,
       },
     });
 
@@ -106,6 +117,8 @@ export async function createMemberAction(formData: FormData) {
     revalidatePath("/admin/members");
     revalidatePath("/admin/ledger");
     revalidatePath("/members");
+    revalidatePath("/");
+    revalidatePath("/ledger/share", "layout");
     return { success: true, userId: newUser.id };
   } catch (err: unknown) {
     console.error("Create member error:", err);
@@ -144,6 +157,14 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
     const bio = (formData.get("bio") as string)?.trim() || null;
     const newPassword = (formData.get("newPassword") as string)?.trim();
     const isActive = formData.get("isActive") === "true";
+    const isAnonymousPresent = formData.get("isAnonymousPresent") === "true";
+    const rawIsAnonymous = formData.get("isAnonymous") === "true";
+    const isAnonymous =
+      userType === "ANONYMOUS"
+        ? true
+        : isAnonymousPresent
+        ? rawIsAnonymous
+        : oldUser.isAnonymous;
 
     // Determine account claimed / offline status
     let isClaimed = oldUser.isClaimed;
@@ -154,12 +175,14 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
     // Determine phone number
     let phone: string;
     if (!isClaimed) {
-      // Offline placeholder member:
+      // Offline / Anonymous placeholder member:
       // If phone is left empty or removed by admin, assign a clean pseudo-phone so unique constraint passes
-      if (!rawPhone || rawPhone.startsWith("offline_")) {
-        phone = oldUser.phone.startsWith("offline_")
-          ? oldUser.phone
-          : `offline_${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+      if (!rawPhone || rawPhone.startsWith("offline_") || rawPhone.startsWith("anon_")) {
+        const prefix = isAnonymous ? "anon_" : "offline_";
+        phone =
+          oldUser.phone.startsWith("offline_") || oldUser.phone.startsWith("anon_")
+            ? oldUser.phone
+            : `${prefix}${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
       } else {
         phone = rawPhone;
       }
@@ -172,7 +195,7 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
     }
 
     // Validate phone uniqueness if changed and not a pseudo-phone
-    if (phone !== oldUser.phone && !phone.startsWith("offline_")) {
+    if (phone !== oldUser.phone && !phone.startsWith("offline_") && !phone.startsWith("anon_")) {
       const existingPhone = await prisma.user.findUnique({ where: { phone } });
       if (existingPhone && existingPhone.id !== userId) {
         return { success: false, error: "এই মোবাইল নম্বরটি অন্য একজন সদস্যের অ্যাকাউন্টে রয়েছে।" };
@@ -208,6 +231,7 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
       bio: string | null;
       isActive: boolean;
       isClaimed: boolean;
+      isAnonymous: boolean;
       passwordHash?: string;
     } = {
       name,
@@ -229,6 +253,7 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
       bio,
       isActive,
       isClaimed,
+      isAnonymous,
     };
 
     if (newPassword && newPassword.length >= 6) {
@@ -290,6 +315,10 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
       beforeDiff["অ্যাকাউন্টের ধরন"] = oldUser.isClaimed ? "নিবন্ধিত" : "অফলাইন";
       afterDiff["অ্যাকাউন্টের ধরন"] = isClaimed ? "নিবন্ধিত" : "অফলাইন";
     }
+    if (oldUser.isAnonymous !== isAnonymous) {
+      beforeDiff["আনোনিমাস মোড"] = oldUser.isAnonymous ? "গোপন দাতা" : "সাধারণ";
+      afterDiff["আনোনিমাস মোড"] = isAnonymous ? "গোপন দাতা" : "সাধারণ";
+    }
     if (oldUser.phone !== phone) { beforeDiff["মোবাইল"] = oldUser.phone; afterDiff["মোবাইল"] = phone; }
     if (oldUser.email !== email) { beforeDiff["ইমেইল"] = oldUser.email || "-"; afterDiff["ইমেইল"] = email || "-"; }
     if (oldUser.role !== role) { beforeDiff["রোল"] = oldUser.role; afterDiff["রোল"] = role; }
@@ -323,6 +352,8 @@ export async function updateMemberDetailsAction(userId: string, formData: FormDa
     revalidatePath("/admin/members");
     revalidatePath("/admin/ledger");
     revalidatePath("/members");
+    revalidatePath("/");
+    revalidatePath("/ledger/share", "layout");
     return { success: true };
   } catch (err: unknown) {
     console.error("Update member details error:", err);
@@ -411,15 +442,17 @@ export async function createOfflineMemberAction(formData: FormData) {
 
     const name = (formData.get("name") as string)?.trim();
     const userType = (formData.get("userType") as string)?.trim() || "BATCH_MEMBER";
+    const isAnonymous = userType === "ANONYMOUS" || formData.get("isAnonymous") === "true";
     const initialFundId = (formData.get("initialFundId") as string)?.trim() || null;
     const initialCommitment = parseFloat(formData.get("initialCommitment") as string) || 0;
     const note = (formData.get("note") as string)?.trim() || null;
 
     if (!name) {
-      return { success: false, error: "সদস্যের নাম আবশ্যক।" };
+      return { success: false, error: isAnonymous ? "দাতার রেফারেন্স নাম আবশ্যক।" : "সদস্যের নাম আবশ্যক।" };
     }
 
-    const pseudoPhone = `offline_${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
+    const prefix = isAnonymous ? "anon_" : "offline_";
+    const pseudoPhone = `${prefix}${Date.now().toString().slice(-6)}_${Math.floor(Math.random() * 1000)}`;
     const dummyHash = await hashPassword("Offline123!");
 
     const user = await prisma.user.create({
@@ -429,11 +462,13 @@ export async function createOfflineMemberAction(formData: FormData) {
         passwordHash: dummyHash,
         batchYear: 2012,
         role: Role.MEMBER,
-        userType,
+        userType: isAnonymous && userType === "BATCH_MEMBER" ? "ANONYMOUS" : userType,
         isActive: true,
         isClaimed: false,
+        isAnonymous,
         bio: note,
         showPhoneInDirectory: false,
+        showEmailInDirectory: false,
       },
     });
 
@@ -450,23 +485,39 @@ export async function createOfflineMemberAction(formData: FormData) {
     }
 
     await logActivity({
-      action: "CREATE_OFFLINE_MEMBER",
+      action: isAnonymous ? "CREATE_ANONYMOUS_DONOR" : "CREATE_OFFLINE_MEMBER",
       entityType: "USER",
       entityId: user.id,
       performedByUserId: admin.id,
       details: {
         name: user.name,
         userType: user.userType,
+        isAnonymous,
         initialCommitment,
-        summary: `নতুন অফলাইন সদস্য "${user.name}" তালিকায় যুক্ত করা হয়েছে।`,
+        summary: isAnonymous
+          ? `নতুন গোপন/আনোনিমাস দাতা "${user.name}" তালিকায় যুক্ত করা হয়েছে।`
+          : `নতুন অফলাইন সদস্য "${user.name}" তালিকায় যুক্ত করা হয়েছে।`,
       },
     });
 
     revalidatePath("/admin/members");
     revalidatePath("/admin/ledger");
+    revalidatePath("/admin/payments");
     revalidatePath("/members");
+    revalidatePath("/");
+    revalidatePath("/ledger/share", "layout");
 
-    return { success: true, user };
+    return {
+      success: true,
+      user: {
+        id: user.id,
+        name: user.name,
+        phone: user.phone,
+        userType: user.userType,
+        isAnonymous: user.isAnonymous,
+        isClaimed: user.isClaimed,
+      },
+    };
   } catch (err: unknown) {
     console.error("Create offline member error:", err);
     return { success: false, error: "অফলাইন সদস্য তৈরি করতে ব্যর্থ হয়েছে।" };

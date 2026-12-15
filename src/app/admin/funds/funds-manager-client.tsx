@@ -6,6 +6,7 @@ import {
   createFundAction,
   updateFundAction,
   toggleFundStatusAction,
+  toggleFundPublicBalanceAction,
   assignFundManagerAction,
   removeFundManagerAction,
 } from "@/actions/fund-actions";
@@ -20,6 +21,8 @@ import {
   CheckCircle,
   XCircle,
   ExternalLink,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import Link from "next/link";
 import { FileUploader } from "@/components/ui/file-uploader";
@@ -37,6 +40,7 @@ interface FundData {
   contactPhone: string | null;
   bankDetails: string | null;
   isActive: boolean;
+  showBalancePublicly: boolean;
   managers: {
     id: string;
     userId: string;
@@ -71,8 +75,10 @@ export function FundsManagerClient({
 }: FundsManagerClientProps) {
   const [isCreateOpen, setIsCreateOpen] = useState(false);
   const [createBannerUrl, setCreateBannerUrl] = useState("");
+  const [createShowPublicBalance, setCreateShowPublicBalance] = useState(false);
   const [editingFund, setEditingFund] = useState<FundData | null>(null);
   const [editBannerUrl, setEditBannerUrl] = useState("");
+  const [editShowPublicBalance, setEditShowPublicBalance] = useState(false);
   const [managerAssignFund, setManagerAssignFund] = useState<FundData | null>(null);
   const [selectedManagerId, setSelectedManagerId] = useState(allMembers[0]?.id || "");
   const [isPending, startTransition] = useTransition();
@@ -117,6 +123,23 @@ export function FundsManagerClient({
         setFeedback({ type: "success", message: "তহবিলের স্ট্যাটাস পরিবর্তিত হয়েছে।" });
       } else {
         setFeedback({ type: "error", message: res.error || "ব্যর্থ হয়েছে।" });
+      }
+    });
+  };
+
+  const handleTogglePublicBalance = (fundId: string, currentVisible: boolean) => {
+    setFeedback(null);
+    startTransition(async () => {
+      const res = await toggleFundPublicBalanceAction(fundId, !currentVisible);
+      if (res.success) {
+        setFeedback({
+          type: "success",
+          message: !currentVisible
+            ? "এই তহবিলের মোট স্থিতি এখন পাবলিক পেজে দৃশ্যমান থাকবে।"
+            : "এই তহবিলের মোট স্থিতি এখন পাবলিক পেজে লুকানো থাকবে (শুধুমাত্র সদস্যরা দেখবে)।",
+        });
+      } else {
+        setFeedback({ type: "error", message: res.error || "পরিবর্তন ব্যর্থ হয়েছে।" });
       }
     });
   };
@@ -250,6 +273,48 @@ export function FundsManagerClient({
                   </div>
                 </div>
 
+                {/* Public Balance Toggle Switch Control */}
+                <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50/70">
+                  <div className="flex items-center gap-2 min-w-0">
+                    {fund.showBalancePublicly ? (
+                      <Eye className="w-4 h-4 text-emerald-700 shrink-0" />
+                    ) : (
+                      <EyeOff className="w-4 h-4 text-slate-500 shrink-0" />
+                    )}
+                    <div className="min-w-0">
+                      <p className="text-xs font-bold text-slate-800 truncate">
+                        পাবলিক পেজে মোট স্থিতি প্রদর্শন
+                      </p>
+                      <p className="text-[10.5px] text-slate-500">
+                        {fund.showBalancePublicly
+                          ? "সবার জন্য উন্মুক্ত (লগইন ছাড়াই দেখাবে)"
+                          : "সুরক্ষিত (শুধুমাত্র লগইনকৃত সদস্য দেখবে)"}
+                      </p>
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={fund.showBalancePublicly}
+                    disabled={isPending || !isUserAssigned}
+                    onClick={() => handleTogglePublicBalance(fund.id, fund.showBalancePublicly)}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-hidden focus:ring-2 focus:ring-emerald-600 focus:ring-offset-2 disabled:opacity-50 ${
+                      fund.showBalancePublicly ? "bg-emerald-600" : "bg-slate-300"
+                    }`}
+                    title={
+                      fund.showBalancePublicly
+                        ? "পাবলিক পেজে লুকিয়ে রাখতে ক্লিক করুন"
+                        : "পাবলিক পেজে দেখাতে ক্লিক করুন"
+                    }
+                  >
+                    <span
+                      className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md ring-0 transition duration-200 ease-in-out ${
+                        fund.showBalancePublicly ? "translate-x-5" : "translate-x-0"
+                      }`}
+                    />
+                  </button>
+                </div>
+
                 {/* Managers List */}
                 <div className="space-y-1.5 pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between">
@@ -297,7 +362,11 @@ export function FundsManagerClient({
                 <div className="flex items-center gap-2">
                   {isUserAssigned && (
                     <button
-                      onClick={() => setEditingFund(fund)}
+                      onClick={() => {
+                        setEditBannerUrl(fund.bannerImageUrl || "");
+                        setEditShowPublicBalance(fund.showBalancePublicly);
+                        setEditingFund(fund);
+                      }}
                       className="px-3 py-1.5 text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 rounded-lg transition inline-flex items-center gap-1"
                     >
                       <Edit2 className="w-3.5 h-3.5" /> সম্পাদনা
@@ -439,6 +508,35 @@ export function FundsManagerClient({
                 />
               </div>
 
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">পাবলিক পেজে মোট স্থিতি দেখান</p>
+                  <p className="text-[10.5px] text-slate-500">
+                    চালু করলে লগইন না করা ভিজিটররাও এই ফান্ডের মোট ব্যালেন্স দেখতে পারবেন
+                  </p>
+                </div>
+                <input
+                  type="hidden"
+                  name="showBalancePublicly"
+                  value={createShowPublicBalance ? "true" : "false"}
+                />
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={createShowPublicBalance}
+                  onClick={() => setCreateShowPublicBalance(!createShowPublicBalance)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                    createShowPublicBalance ? "bg-emerald-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+                      createShowPublicBalance ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
+              </div>
+
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -558,6 +656,35 @@ export function FundsManagerClient({
                   defaultValue={editingFund.bankDetails || ""}
                   className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl font-mono"
                 />
+              </div>
+
+              <div className="flex items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50">
+                <div>
+                  <p className="text-xs font-bold text-slate-800">পাবলিক পেজে মোট স্থিতি দেখান</p>
+                  <p className="text-[10.5px] text-slate-500">
+                    চালু করলে লগইন না করা ভিজিটররাও এই ফান্ডের মোট ব্যালেন্স দেখতে পারবেন
+                  </p>
+                </div>
+                <input
+                  type="hidden"
+                  name="showBalancePublicly"
+                  value={editShowPublicBalance ? "true" : "false"}
+                />
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={editShowPublicBalance}
+                  onClick={() => setEditShowPublicBalance(!editShowPublicBalance)}
+                  className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                    editShowPublicBalance ? "bg-emerald-600" : "bg-slate-300"
+                  }`}
+                >
+                  <span
+                    className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+                      editShowPublicBalance ? "translate-x-5" : "translate-x-0"
+                    }`}
+                  />
+                </button>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2">

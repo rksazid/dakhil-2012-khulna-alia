@@ -60,10 +60,11 @@ model User {
   permanentAddress     String?
   showPhoneInDirectory Boolean                @default(true)
   showEmailInDirectory Boolean                @default(true)
-  userType             String                 @default("BATCH_MEMBER") // "BATCH_MEMBER", "TEACHER", "WELL_WISHER"
+  userType             String                 @default("BATCH_MEMBER") // "BATCH_MEMBER", "TEACHER", "WELL_WISHER", "ANONYMOUS"
   role                 Role                   @default(MEMBER)
   isActive             Boolean                @default(true)
   isClaimed            Boolean                @default(true) // false if offline placeholder member added by admin
+  isAnonymous          Boolean                @default(false) // true if donor only appears in ledger and admin panel
   createdAt            DateTime               @default(now())
   updatedAt            DateTime               @updatedAt
 
@@ -80,6 +81,7 @@ model User {
 
   @@index([role, isActive])
   @@index([userType])
+  @@index([isAnonymous])
   @@index([phone])
   @@index([email])
   @@index([studentGroup])
@@ -97,9 +99,10 @@ model Fund {
   contactPhone   String?
   currentBalance Decimal               @default(0) @db.Decimal(12, 2)
   targetAmount   Decimal?              @db.Decimal(12, 2)
-  bankDetails    String?               @db.Text
-  isActive       Boolean               @default(true)
-  createdById    String
+  bankDetails         String?               @db.Text
+  isActive            Boolean               @default(true)
+  showBalancePublicly Boolean               @default(false)
+  createdById         String
   createdBy      User                  @relation("FundCreator", fields: [createdById], references: [id])
   createdAt      DateTime              @default(now())
   updatedAt      DateTime              @updatedAt

@@ -23,7 +23,7 @@ export default async function AdminFundsPage() {
   });
 
   const allMembers = await prisma.user.findMany({
-    where: { isActive: true },
+    where: { isActive: true, isAnonymous: false },
     select: { id: true, name: true, phone: true, role: true },
     orderBy: { name: "asc" },
   });
@@ -34,6 +34,7 @@ export default async function AdminFundsPage() {
         ...f,
         currentBalance: Number(f.currentBalance),
         targetAmount: f.targetAmount ? Number(f.targetAmount) : null,
+        showBalancePublicly: f.showBalancePublicly,
       }))}
       allMembers={allMembers}
       isSuperAdmin={isSuperAdmin}

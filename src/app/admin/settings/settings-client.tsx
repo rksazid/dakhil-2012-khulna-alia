@@ -12,6 +12,9 @@ export function SettingsClient({
 }) {
   const [isPending, startTransition] = useTransition();
   const [heroBannerUrl, setHeroBannerUrl] = useState(initialSettings["hero_banner_image"] || "");
+  const [publicBalanceVisible, setPublicBalanceVisible] = useState(
+    initialSettings["public_fund_balance_visible"] === "true"
+  );
   const [feedback, setFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
 
   const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
@@ -139,25 +142,35 @@ export function SettingsClient({
             </h3>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">
-              পাবলিক (লগআউট) ভিজিটরদের কাছে তহবিলের ব্যালেন্স প্রদর্শন
-            </label>
-            <p className="text-[11px] text-slate-500 mb-2 leading-relaxed">
-              অনাকাঙ্ক্ষিত নজরদারি ও আর্থিক ঝুঁকি এড়াতে বহিরাগতদের কাছে সঠিক জমার অঙ্ক গোপন রেখে শুধুমাত্র লগইনকৃত ব্যাচমেটদের দেখানো আন্তর্জাতিক বেস্ট-প্র্যাকটিস।
-            </p>
-            <select
+          <div className="flex items-center justify-between gap-4 p-3.5 rounded-2xl border border-slate-200 bg-slate-50">
+            <div>
+              <label className="block text-xs font-bold text-slate-800 mb-0.5">
+                সকল তহবিলের ব্যালেন্স গ্লোবালি পাবলিক পেজে প্রদর্শন (মাস্টার টগল)
+              </label>
+              <p className="text-[11px] text-slate-500 leading-relaxed">
+                বন্ধ থাকলে কেবল তহবিলভিত্তিক টগল সুইচ চালু থাকা ফান্ডগুলোই পাবলিক পেজে দেখাবে। চালু করলে সব তহবিলের ব্যালেন্স সবার জন্য উন্মুক্ত হবে।
+              </p>
+            </div>
+            <input
+              type="hidden"
               name="public_fund_balance_visible"
-              defaultValue={initialSettings["public_fund_balance_visible"] || "false"}
-              className="w-full sm:w-auto px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl bg-white font-medium"
+              value={publicBalanceVisible ? "true" : "false"}
+            />
+            <button
+              type="button"
+              role="switch"
+              aria-checked={publicBalanceVisible}
+              onClick={() => setPublicBalanceVisible(!publicBalanceVisible)}
+              className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out ${
+                publicBalanceVisible ? "bg-emerald-600" : "bg-slate-300"
+              }`}
             >
-              <option value="false">
-                🔒 শুধুমাত্র লগইনকৃত সদস্যদের দেখান (প্রস্তাবিত ও সুরক্ষিত)
-              </option>
-              <option value="true">
-                🌐 সবার জন্য উন্মুক্ত রাখুন (পাবলিকলি দৃশ্যমান)
-              </option>
-            </select>
+              <span
+                className={`pointer-events-none inline-block h-5 w-5 transform rounded-full bg-white shadow-md transition duration-200 ease-in-out ${
+                  publicBalanceVisible ? "translate-x-5" : "translate-x-0"
+                }`}
+              />
+            </button>
           </div>
         </div>
 

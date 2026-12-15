@@ -24,6 +24,7 @@ export async function createFundAction(formData: FormData) {
     const contactPerson = (formData.get("contactPerson") as string)?.trim() || null;
     const contactPhone = (formData.get("contactPhone") as string)?.trim() || null;
     const bankDetails = (formData.get("bankDetails") as string)?.trim() || null;
+    const showBalancePublicly = formData.get("showBalancePublicly") === "true";
 
     if (!title || !slug) {
       return { success: false, error: "তহবিলের শিরোনাম ও স্লাগ আবশ্যক।" };
@@ -45,6 +46,7 @@ export async function createFundAction(formData: FormData) {
         contactPerson,
         contactPhone,
         bankDetails,
+        showBalancePublicly,
         createdById: admin.id,
       },
     });
@@ -95,6 +97,9 @@ export async function updateFundAction(fundId: string, formData: FormData) {
     const contactPerson = (formData.get("contactPerson") as string)?.trim();
     const contactPhone = (formData.get("contactPhone") as string)?.trim();
     const bankDetails = (formData.get("bankDetails") as string)?.trim();
+    const rawShowBalance = formData.get("showBalancePublicly");
+    const showBalancePublicly =
+      rawShowBalance !== null ? rawShowBalance === "true" : oldFund.showBalancePublicly;
 
     const updated = await prisma.fund.update({
       where: { id: fundId },
@@ -107,6 +112,7 @@ export async function updateFundAction(fundId: string, formData: FormData) {
         contactPerson,
         contactPhone,
         bankDetails,
+        showBalancePublicly,
       },
     });
 
@@ -127,6 +133,8 @@ export async function updateFundAction(fundId: string, formData: FormData) {
       },
     });
 
+    revalidatePath("/");
+    revalidatePath("/funds");
     revalidatePath(`/funds/${updated.slug}`);
     revalidatePath("/admin/funds");
     return { success: true };
@@ -163,6 +171,48 @@ export async function toggleFundStatusAction(fundId: string, isActive: boolean) 
   } catch (err: unknown) {
     console.error("Toggle fund error:", err);
     return { success: false, error: "তহবিলের স্ট্যাটাস পরিবর্তন ব্যর্থ হয়েছে।" };
+  }
+}
+
+export async function toggleFundPublicBalanceAction(
+  fundId: string,
+  showBalancePublicly: boolean
+) {
+  try {
+    const user = await requireAuth();
+    const allowed = await canManageFund(user.id, fundId);
+    if (!allowed) {
+      return { success: false, error: "এই তহবিলের গোপনীয়তা সেটিংস পরিবর্তনের অনুমতি আপনার নেই।" };
+    }
+
+    const updated = await prisma.fund.update({
+      where: { id: fundId },
+      data: { showBalancePublicly },
+    });
+
+    await logActivity({
+      action: "TOGGLE_FUND_PUBLIC_BALANCE",
+      entityType: "FUND",
+      entityId: fundId,
+      fundId,
+      performedByUserId: user.id,
+      details: {
+        showBalancePublicly,
+        before: { "পাবলিক ব্যালেন্স প্রদর্শন": !showBalancePublicly },
+        after: { "পাবলিক ব্যালেন্স প্রদর্শন": showBalancePublicly },
+        summary: `তহবিল "${updated.title}"-এর মোট স্থিতি পাবলিক পেজে ${showBalancePublicly ? "দৃশ্যমান" : "লুকানো"} করা হয়েছে।`,
+      },
+    });
+
+    revalidatePath("/");
+    revalidatePath("/funds");
+    revalidatePath(`/funds/${updated.slug}`);
+    revalidatePath("/admin/funds");
+    revalidatePath("/admin");
+    return { success: true, showBalancePublicly: updated.showBalancePublicly };
+  } catch (err: unknown) {
+    console.error("Toggle fund public balance error:", err);
+    return { success: false, error: "পাবলিক ব্যালেন্স টগল পরিবর্তন ব্যর্থ হয়েছে।" };
   }
 }
 
@@ -335,6 +385,37 @@ export async function adminUpdateUserCommitmentAction(
       return { success: false, error: "সদস্য খুঁজে পাওয়া যায়নি।" };
     }
 
+    if (committedAmount <= 0) {
+      await prisma.fundCommitment.deleteMany({
+        where: { fundId, userId: targetUserId },
+      });
+
+      await logActivity({
+        action: "UPDATE_COMMITMENT",
+        entityType: "FUND",
+        entityId: fundId,
+        fundId,
+        performedByUserId: admin.id,
+        details: {
+          targetUserName: targetUser.name,
+          targetUserId,
+          committedAmount: 0,
+          summary: `অ্যাডমিন দ্বারা "${targetUser.name}"-এর নির্ধারিত মাসিক ওয়াদা সরানো হয়েছে (ঐচ্ছিক / নির্ধারিত নয়)।`,
+        },
+      });
+
+      revalidatePath("/admin/ledger");
+      revalidatePath("/admin/members");
+      revalidatePath("/funds");
+      revalidatePath(`/funds/${fundId}`);
+      revalidatePath("/dashboard");
+      revalidatePath("/ledger/share", "layout");
+      return {
+        success: true,
+        committedAmount: null,
+      };
+    }
+
     const commitment = await prisma.fundCommitment.upsert({
       where: {
         fundId_userId: { fundId, userId: targetUserId },
@@ -372,6 +453,7 @@ export async function adminUpdateUserCommitmentAction(
     revalidatePath("/funds");
     revalidatePath(`/funds/${fundId}`);
     revalidatePath("/dashboard");
+    revalidatePath("/ledger/share", "layout");
     return {
       success: true,
       committedAmount: Number(commitment.committedAmount),

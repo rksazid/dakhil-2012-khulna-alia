@@ -21,7 +21,7 @@ export default async function MembersPage() {
   const session = await getSession();
 
   const members = await prisma.user.findMany({
-    where: { isActive: true },
+    where: { isActive: true, isAnonymous: false },
     select: {
       id: true,
       name: true,

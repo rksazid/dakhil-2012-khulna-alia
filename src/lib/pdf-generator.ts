@@ -629,30 +629,41 @@ export async function generateReceiptPdfBuffer(contributionId: string): Promise<
   const submissionDate = formatBengaliDate(contribution.createdAt);
   const approvalDate = contribution.verifiedAt ? formatBengaliDateTime(contribution.verifiedAt) : null;
 
+  const isAnon = contribution.user.isAnonymous;
   const isTeacher = contribution.user.userType === "TEACHER";
   const isWellWisher = contribution.user.userType === "WELL_WISHER";
 
-  const donorIdentityHeading = isTeacher
+  const donorIdentityHeading = isAnon
+    ? "পরিচয়:"
+    : isTeacher
     ? "পদবী ও প্রতিষ্ঠান:"
     : isWellWisher
     ? "পরিচয় ও সম্পর্ক:"
     : "ব্যাচ ও প্রতিষ্ঠান:";
 
-  const donorIdentityLabel = isTeacher
+  const donorIdentityLabel = isAnon
+    ? "গোপন / আনোনিমাস দাতা"
+    : isTeacher
     ? "সম্মানিত শিক্ষক, খুলনা আলিয়া মাদ্রাসা"
     : isWellWisher
     ? "শুভাকাঙ্ক্ষী ও সহযোগী"
     : "দাখিল ২০১২, খুলনা আলিয়া মাদ্রাসা";
 
+  const maskedReceiptPhone = isAnon
+    ? "গোপন (সংরক্ষিত)"
+    : contribution.user.phone.startsWith("offline_") || contribution.user.phone.startsWith("anon_")
+    ? "সংরক্ষিত নেই"
+    : contribution.user.phone;
+
   const html = generateReceiptHtml({
     receiptNo,
-    donorName: contribution.user.name,
+    donorName: isAnon ? "নাম প্রকাশে অনিচ্ছুক (গোপন দাতা)" : contribution.user.name,
     donorIdentityHeading,
     donorIdentityLabel,
-    phone: contribution.user.phone,
-    email: contribution.user.email,
-    classRoll: contribution.user.classRoll ? toBengaliNumber(contribution.user.classRoll) : null,
-    section: contribution.user.studentGroup || contribution.user.classroom,
+    phone: maskedReceiptPhone,
+    email: isAnon ? null : contribution.user.email,
+    classRoll: !isAnon && contribution.user.classRoll ? toBengaliNumber(contribution.user.classRoll) : null,
+    section: isAnon ? null : contribution.user.studentGroup || contribution.user.classroom,
     fundTitle: contribution.fund.title,
     monthYear: contribution.monthYear,
     amountPaidFormatted,
@@ -1174,7 +1185,7 @@ export function generateLedgerHtml(data: LedgerPdfData): string {
               <td style="font-weight: 700;">${member.name}</td>
               <td style="font-family: monospace; font-size: 10px; color: #475569;">
                 ${
-                  member.phone.startsWith("offline_")
+                  !member.phone || member.phone.startsWith("offline_") || member.phone.startsWith("anon_")
                     ? "সংরক্ষিত নেই"
                     : member.phone
                 }
@@ -1268,6 +1279,7 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
       phone: true,
       classRoll: true,
       studentGroup: true,
+      isAnonymous: true,
       commitments: {
         where: { fundId: fund.id },
         select: { committedAmount: true },
@@ -1286,6 +1298,7 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
     columnTotals[m] = 0;
   });
 
+  let anonymousCounter = 0;
   const ledgerPdfMembers: LedgerPdfMember[] = members.map((m) => {
     const contributionMap: Record<string, number> = {};
     m.contributions.forEach((c) => {
@@ -1294,12 +1307,15 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
       columnTotals[c.monthYear] = (columnTotals[c.monthYear] || 0) + amt;
     });
 
+    const isAnon = m.isAnonymous;
+    if (isAnon) anonymousCounter += 1;
+
     return {
       id: m.id,
-      name: m.name,
-      phone: m.phone,
-      classRoll: m.classRoll,
-      studentGroup: m.studentGroup,
+      name: isAnon ? `গোপন দাতা #${toBengaliNumber(anonymousCounter)}` : m.name,
+      phone: isAnon ? "" : m.phone,
+      classRoll: isAnon ? null : m.classRoll,
+      studentGroup: isAnon ? null : m.studentGroup,
       committedAmount: m.commitments[0]?.committedAmount
         ? Number(m.commitments[0].committedAmount)
         : null,

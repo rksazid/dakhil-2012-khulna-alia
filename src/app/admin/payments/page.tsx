@@ -23,7 +23,7 @@ export default async function AdminPaymentsPage() {
 
   const members = await prisma.user.findMany({
     where: { isActive: true },
-    select: { id: true, name: true, phone: true },
+    select: { id: true, name: true, phone: true, isAnonymous: true },
     orderBy: { name: "asc" },
   });
 

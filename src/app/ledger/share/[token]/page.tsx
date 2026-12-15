@@ -5,7 +5,7 @@ import { getSession } from "@/lib/auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { sortMonthYears } from "@/lib/months";
-import { formatBengaliDateTime } from "@/lib/utils";
+import { formatBengaliDateTime, toBengaliNumber } from "@/lib/utils";
 import { PaymentStatus } from "@prisma/client";
 import {
   SharedLedgerViewClient,
@@ -125,6 +125,7 @@ export default async function SharedLedgerPage({ params }: SharedLedgerPageProps
       phone: true,
       classRoll: true,
       studentGroup: true,
+      isAnonymous: true,
       commitments: {
         where: { fundId: fund.id },
         select: { committedAmount: true },
@@ -143,6 +144,7 @@ export default async function SharedLedgerPage({ params }: SharedLedgerPageProps
     columnTotals[m] = 0;
   });
 
+  let anonymousCounter = 0;
   const sharedMembers: SharedLedgerMember[] = members.map((m) => {
     const contributionMap: Record<string, number> = {};
     m.contributions.forEach((c) => {
@@ -151,12 +153,15 @@ export default async function SharedLedgerPage({ params }: SharedLedgerPageProps
       columnTotals[c.monthYear] = (columnTotals[c.monthYear] || 0) + amt;
     });
 
+    const isAnon = m.isAnonymous;
+    if (isAnon) anonymousCounter += 1;
+
     return {
       id: m.id,
-      name: m.name,
-      phone: m.phone,
-      classRoll: m.classRoll,
-      studentGroup: m.studentGroup,
+      name: isAnon ? `গোপন দাতা #${toBengaliNumber(anonymousCounter)}` : m.name,
+      phone: isAnon ? "" : m.phone,
+      classRoll: isAnon ? null : m.classRoll,
+      studentGroup: isAnon ? null : m.studentGroup,
       committedAmount: m.commitments[0]?.committedAmount
         ? Number(m.commitments[0].committedAmount)
         : null,

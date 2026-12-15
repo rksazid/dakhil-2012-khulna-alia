@@ -47,6 +47,7 @@ export interface MemberData {
   userType?: string;
   isActive: boolean;
   isClaimed?: boolean;
+  isAnonymous?: boolean;
   bloodGroup: string | null;
   studentGroup?: string | null;
   classRoll?: string | null;
@@ -83,6 +84,7 @@ export function MembersManagerClient({
   const [filterAccountType, setFilterAccountType] = useState<string>("ALL");
   const [isAddModalOpen, setIsAddModalOpen] = useState(false);
   const [isAddOfflineModalOpen, setIsAddOfflineModalOpen] = useState(false);
+  const [offlineInitialUserType, setOfflineInitialUserType] = useState<"BATCH_MEMBER" | "ANONYMOUS">("BATCH_MEMBER");
   const [mergingSource, setMergingSource] = useState<MemberData | null>(null);
   const [selectedTargetUserId, setSelectedTargetUserId] = useState<string>("");
   const [editingMember, setEditingMember] = useState<MemberData | null>(null);
@@ -92,6 +94,7 @@ export function MembersManagerClient({
   const [editThumbnailUrl, setEditThumbnailUrl] = useState("");
   const [editPhone, setEditPhone] = useState("");
   const [editIsClaimed, setEditIsClaimed] = useState(true);
+  const [editIsAnonymous, setEditIsAnonymous] = useState(false);
   const [editCommitment, setEditCommitment] = useState("");
   const [isPending, startTransition] = useTransition();
 
@@ -99,8 +102,10 @@ export function MembersManagerClient({
     setEditingMember(m);
     setEditAvatarUrl(m.avatarUrl || "");
     setEditThumbnailUrl(m.thumbnailUrl || "");
-    setEditPhone(m.phone.startsWith("offline_") ? "" : m.phone);
-    setEditIsClaimed(m.isClaimed !== false && !m.phone.startsWith("offline_"));
+    const hasPseudoPhone = m.phone.startsWith("offline_") || m.phone.startsWith("anon_");
+    setEditPhone(hasPseudoPhone ? "" : m.phone);
+    setEditIsClaimed(m.isClaimed !== false && !hasPseudoPhone);
+    setEditIsAnonymous(Boolean(m.isAnonymous) || m.userType === "ANONYMOUS");
     const initialCommit = m.commitments && m.commitments.length > 0
       ? Number(m.commitments[0].committedAmount)
       : "";
@@ -125,11 +130,13 @@ export function MembersManagerClient({
       filterUserType === "ALL" || (m.userType || "BATCH_MEMBER") === filterUserType;
     const matchesSection = filterSection === "ALL" || m.studentGroup === filterSection;
 
-    const isOffline = m.phone.startsWith("offline_") || m.isClaimed === false;
+    const isAnon = Boolean(m.isAnonymous) || m.userType === "ANONYMOUS";
+    const isOffline = m.phone.startsWith("offline_") || m.phone.startsWith("anon_") || m.isClaimed === false;
     const matchesAccountType =
       filterAccountType === "ALL" ||
-      (filterAccountType === "OFFLINE" && isOffline) ||
-      (filterAccountType === "REGISTERED" && !isOffline);
+      (filterAccountType === "ANONYMOUS" && isAnon) ||
+      (filterAccountType === "OFFLINE" && isOffline && !isAnon) ||
+      (filterAccountType === "REGISTERED" && !isOffline && !isAnon);
 
     return matchesSearch && matchesRole && matchesUserType && matchesSection && matchesAccountType;
   });
@@ -254,7 +261,19 @@ export function MembersManagerClient({
 
         <div className="flex flex-wrap items-center gap-2">
           <button
-            onClick={() => setIsAddOfflineModalOpen(true)}
+            onClick={() => {
+              setOfflineInitialUserType("ANONYMOUS");
+              setIsAddOfflineModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-slate-800 hover:bg-slate-900 text-white font-bold text-xs rounded-xl shadow-xs transition"
+          >
+            <UserPlus className="w-4 h-4 text-amber-300" /> + গোপন দাতা (Anonymous)
+          </button>
+          <button
+            onClick={() => {
+              setOfflineInitialUserType("BATCH_MEMBER");
+              setIsAddOfflineModalOpen(true);
+            }}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-amber-700 hover:bg-amber-800 text-white font-bold text-xs rounded-xl shadow-xs transition"
           >
             <UserPlus className="w-4 h-4" /> + অফলাইন সদস্য এন্ট্রি
@@ -297,6 +316,7 @@ export function MembersManagerClient({
             <option value="ALL">সকল অ্যাকাউন্ট ({members.length})</option>
             <option value="REGISTERED">শুধুমাত্র নিবন্ধিত একাউন্ট</option>
             <option value="OFFLINE">শুধুমাত্র অফলাইন সদস্য</option>
+            <option value="ANONYMOUS">গোপন দাতা (Anonymous)</option>
           </select>
 
           <select
@@ -308,6 +328,7 @@ export function MembersManagerClient({
             <option value="BATCH_MEMBER">দাখিল ২০১২ ব্যাচমেট</option>
             <option value="TEACHER">সম্মানিত শিক্ষকবৃন্দ</option>
             <option value="WELL_WISHER">শুভাকাঙ্ক্ষী ও সহযোগী</option>
+            <option value="ANONYMOUS">গোপন দাতা (Anonymous)</option>
           </select>
 
           <select
@@ -349,7 +370,9 @@ export function MembersManagerClient({
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filtered.map((m) => {
-                const isMemberOffline = m.isClaimed === false || m.phone.startsWith("offline_");
+                const isAnon = Boolean(m.isAnonymous) || m.userType === "ANONYMOUS";
+                const isMemberOffline =
+                  m.isClaimed === false || m.phone.startsWith("offline_") || m.phone.startsWith("anon_");
                 return (
                 <tr key={m.id} className="hover:bg-slate-50">
                   <td className="py-3 px-4">
@@ -368,7 +391,12 @@ export function MembersManagerClient({
                       <div>
                         <p className="font-bold text-slate-900">{m.name}</p>
                         <div className="flex flex-wrap items-center gap-1.5 mt-0.5">
-                          {isMemberOffline && (
+                          {isAnon && (
+                            <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-slate-900 text-amber-300 border border-slate-700">
+                              গোপন দাতা (Anonymous)
+                            </span>
+                          )}
+                          {isMemberOffline && !isAnon && (
                             <span className="px-1.5 py-0.2 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
                               অফলাইন সদস্য
                             </span>
@@ -417,7 +445,7 @@ export function MembersManagerClient({
                   </td>
 
                   <td className="py-3 px-3">
-                    {m.phone.startsWith("offline_") ? (
+                    {m.phone.startsWith("offline_") || m.phone.startsWith("anon_") ? (
                       <span className="text-[11px] font-sans font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded-md border border-amber-200 inline-block">
                         নম্বর যুক্ত নেই
                       </span>
@@ -569,6 +597,7 @@ export function MembersManagerClient({
                     <option value="BATCH_MEMBER">দাখিল ২০১২ ব্যাচমেট</option>
                     <option value="TEACHER">সম্মানিত শিক্ষক / উস্তাদ</option>
                     <option value="WELL_WISHER">শুভাকাঙ্ক্ষী ও সহযোগী</option>
+                    <option value="ANONYMOUS">গোপন দাতা (Anonymous)</option>
                   </select>
                 </div>
 
@@ -987,6 +1016,7 @@ export function MembersManagerClient({
                     <option value="BATCH_MEMBER">দাখিল ২০১২ ব্যাচমেট</option>
                     <option value="TEACHER">সম্মানিত শিক্ষক / উস্তাদ</option>
                     <option value="WELL_WISHER">শুভাকাঙ্ক্ষী ও সহযোগী</option>
+                    <option value="ANONYMOUS">গোপন দাতা (Anonymous)</option>
                   </select>
                 </div>
 
@@ -1178,18 +1208,36 @@ export function MembersManagerClient({
                 <input type="hidden" name="thumbnailUrl" value={editThumbnailUrl} />
               </div>
 
-              <div className="flex items-center gap-2 pt-1">
-                <input
-                  type="checkbox"
-                  id="edit_isActive"
-                  name="isActive"
-                  value="true"
-                  defaultChecked={editingMember.isActive}
-                  className="w-4 h-4 text-emerald-600 rounded-sm"
-                />
-                <label htmlFor="edit_isActive" className="text-xs font-semibold text-slate-800">
-                  অ্যাকাউন্ট সক্রিয় রাখুন (Active)
-                </label>
+              <div className="space-y-2 pt-1">
+                <input type="hidden" name="isAnonymousPresent" value="true" />
+                <div className="flex items-center gap-2 p-2.5 rounded-xl bg-slate-50 border border-slate-200">
+                  <input
+                    type="checkbox"
+                    id="edit_isAnonymous"
+                    name="isAnonymous"
+                    value="true"
+                    checked={editIsAnonymous}
+                    onChange={(e) => setEditIsAnonymous(e.target.checked)}
+                    className="w-4 h-4 text-slate-900 rounded-sm"
+                  />
+                  <label htmlFor="edit_isAnonymous" className="text-xs font-semibold text-slate-800 cursor-pointer">
+                    গোপন / আনোনিমাস দাতা মোড (শুধুমাত্র অ্যাডমিন ও লেজারে প্রদর্শিত হবে; পাবলিক ডিরেক্টরি বা প্রোফাইল কার্ডে দেখানো হবে না)
+                  </label>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <input
+                    type="checkbox"
+                    id="edit_isActive"
+                    name="isActive"
+                    value="true"
+                    defaultChecked={editingMember.isActive}
+                    className="w-4 h-4 text-emerald-600 rounded-sm"
+                  />
+                  <label htmlFor="edit_isActive" className="text-xs font-semibold text-slate-800">
+                    অ্যাকাউন্ট সক্রিয় রাখুন (Active)
+                  </label>
+                </div>
               </div>
 
               <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
@@ -1224,10 +1272,14 @@ export function MembersManagerClient({
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900">
-                    অফলাইন সদস্য এন্ট্রি করুন
+                    {offlineInitialUserType === "ANONYMOUS"
+                      ? "নতুন গোপন দাতা (Anonymous Donor) যোগ"
+                      : "অফলাইন সদস্য এন্ট্রি করুন"}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    মোবাইল নম্বর ছাড়াই নাম ও প্রাথমিক ওয়াদা দিয়ে সদস্য তালিকায় যুক্ত করুন
+                    {offlineInitialUserType === "ANONYMOUS"
+                      ? "শুধুমাত্র লেজার ও অ্যাডমিন প্যানেলে থাকবে; পাবলিক ডিরেক্টরিতে প্রকাশ হবে না"
+                      : "মোবাইল নম্বর ছাড়াই নাম ও প্রাথমিক ওয়াদা দিয়ে সদস্য তালিকায় যুক্ত করুন"}
                   </p>
                 </div>
               </div>
@@ -1242,13 +1294,18 @@ export function MembersManagerClient({
             <form onSubmit={handleCreateOfflineSubmit} className="space-y-3.5">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  সদস্যের নাম <span className="text-red-500">*</span>
+                  {offlineInitialUserType === "ANONYMOUS" ? "অভ্যন্তরীণ রেফারেন্স নাম" : "সদস্যের নাম"}{" "}
+                  <span className="text-red-500">*</span>
                 </label>
                 <input
                   type="text"
                   name="name"
                   required
-                  placeholder="যেমন: মুহাম্মাদ খালিদ বিন সিদ্দিক"
+                  placeholder={
+                    offlineInitialUserType === "ANONYMOUS"
+                      ? "যেমন: গোপন দাতা - ১ (অথবা আপনার জানার জন্য নাম)"
+                      : "যেমন: মুহাম্মাদ খালিদ বিন সিদ্দিক"
+                  }
                   className="w-full px-3.5 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-amber-500"
                 />
               </div>
@@ -1260,23 +1317,29 @@ export function MembersManagerClient({
                   </label>
                   <select
                     name="userType"
-                    defaultValue="BATCH_MEMBER"
+                    value={offlineInitialUserType}
+                    onChange={(e) =>
+                      setOfflineInitialUserType(
+                        e.target.value === "ANONYMOUS" ? "ANONYMOUS" : "BATCH_MEMBER"
+                      )
+                    }
                     className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl"
                   >
                     <option value="BATCH_MEMBER">দাখিল ২০১২ ব্যাচমেট</option>
                     <option value="TEACHER">সম্মানিত শিক্ষক</option>
                     <option value="WELL_WISHER">শুভাকাঙ্ক্ষী / শুভানুধ্যায়ী</option>
+                    <option value="ANONYMOUS">গোপন দাতা (Anonymous)</option>
                   </select>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 mb-1">
-                    প্রাথমিক ওয়াদা (টাকা)
+                    মাসিক ওয়াদা (ঐচ্ছিক - না থাকলে খালি রাখুন)
                   </label>
                   <input
                     type="number"
                     name="initialCommitment"
-                    placeholder="যেকোনো পরিমাণ (যেমন: ১২৫ বা ২০০)"
+                    placeholder="যেমন: ১২৫ বা ২০০ (ঐচ্ছিক)"
                     min="0"
                     step="any"
                     className="w-full px-3 py-2 text-xs sm:text-sm bg-slate-50 border border-slate-300 rounded-xl"
@@ -1392,7 +1455,14 @@ export function MembersManagerClient({
                 >
                   <option value="">নিবন্ধিত সদস্য নির্বাচন করুন...</option>
                   {members
-                    .filter((m) => m.isClaimed !== false && !m.phone.startsWith("offline_") && m.id !== mergingSource.id)
+                    .filter(
+                      (m) =>
+                        m.isClaimed !== false &&
+                        !m.isAnonymous &&
+                        !m.phone.startsWith("offline_") &&
+                        !m.phone.startsWith("anon_") &&
+                        m.id !== mergingSource.id
+                    )
                     .map((m) => (
                       <option key={m.id} value={m.id}>
                         {m.name} ({m.phone}) {m.classRoll ? `- রোল #${m.classRoll}` : ""}

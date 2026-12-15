@@ -49,6 +49,7 @@ interface MemberOption {
   id: string;
   name: string;
   phone: string;
+  isAnonymous?: boolean;
 }
 
 export function PaymentsManagerClient({
@@ -347,7 +348,13 @@ export function PaymentsManagerClient({
                 >
                   {members.map((m) => (
                     <option key={m.id} value={m.id}>
-                      {m.name} ({m.phone})
+                      {m.name} (
+                      {m.isAnonymous
+                        ? "গোপন দাতা"
+                        : m.phone.startsWith("offline_") || m.phone.startsWith("anon_")
+                        ? "অফলাইন"
+                        : m.phone}
+                      )
                     </option>
                   ))}
                 </select>

@@ -36,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       amountPaid: true,
       monthYear: true,
       status: true,
-      user: { select: { name: true } },
+      user: { select: { name: true, isAnonymous: true } },
       fund: { select: { title: true } },
     },
   });
@@ -50,10 +50,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
   const isApproved = contribution.status === PaymentStatus.VERIFIED;
   const amountStr = formatCurrency(Number(contribution.amountPaid));
+  const donorDisplayName = contribution.user.isAnonymous
+    ? "নাম প্রকাশে অনিচ্ছুক (গোপন দাতা)"
+    : contribution.user.name;
 
   return {
-    title: `${isApproved ? "✓ যাচাইকৃত রশিদ" : "রশিদ যাচাই"} • ${contribution.user.name} | ${contribution.fund.title}`,
-    description: `দাখিল ২০১২ ব্যাচ খুলনা আলিয়া মাদ্রাসা ডিজিটাল অনুদান রশিদ। অনুদানদাতা: ${contribution.user.name}, পরিমাণ: ${amountStr}, অনুদানের মাস: ${contribution.monthYear}।`,
+    title: `${isApproved ? "✓ যাচাইকৃত রশিদ" : "রশিদ যাচাই"} • ${donorDisplayName} | ${contribution.fund.title}`,
+    description: `দাখিল ২০১২ ব্যাচ খুলনা আলিয়া মাদ্রাসা ডিজিটাল অনুদান রশিদ। অনুদানদাতা: ${donorDisplayName}, পরিমাণ: ${amountStr}, অনুদানের মাস: ${contribution.monthYear}।`,
   };
 }
 
@@ -108,11 +111,15 @@ export default async function ReceiptVerificationPage({ params }: Props) {
     : null;
 
   // Mask phone for public privacy while proving authenticity (e.g. 01833***302)
+  const isAnon = contribution.user.isAnonymous;
   const phone = contribution.user.phone || "";
-  const maskedPhone =
-    phone.length >= 8
-      ? `${phone.slice(0, 5)}***${phone.slice(-3)}`
-      : phone;
+  const maskedPhone = isAnon
+    ? "গোপন (সংরক্ষিত)"
+    : phone.startsWith("offline_") || phone.startsWith("anon_")
+    ? "সংরক্ষিত নেই"
+    : phone.length >= 8
+    ? `${phone.slice(0, 5)}***${phone.slice(-3)}`
+    : phone;
 
   // Generate QR Code data URL for this verification URL
   const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dakhil2012-alia.vercel.app";
@@ -271,26 +278,30 @@ export default async function ReceiptVerificationPage({ params }: Props) {
               <div>
                 <span className="text-[11px] text-slate-500 block">সদস্যের নাম:</span>
                 <span className="text-sm font-bold text-slate-900">
-                  {contribution.user.name}
+                  {isAnon ? "নাম প্রকাশে অনিচ্ছুক (গোপন দাতা)" : contribution.user.name}
                 </span>
               </div>
               <div>
                 <span className="text-[11px] text-slate-500 block">
-                  {contribution.user.userType === "TEACHER"
+                  {isAnon
+                    ? "পরিচয়:"
+                    : contribution.user.userType === "TEACHER"
                     ? "পদবী ও প্রতিষ্ঠান:"
                     : contribution.user.userType === "WELL_WISHER"
                     ? "পরিচয় ও সম্পর্ক:"
                     : "ব্যাচ ও প্রতিষ্ঠান:"}
                 </span>
                 <span className="text-sm font-semibold text-slate-800">
-                  {contribution.user.userType === "TEACHER"
+                  {isAnon
+                    ? "গোপন / আনোনিমাস দাতা"
+                    : contribution.user.userType === "TEACHER"
                     ? "সম্মানিত শিক্ষক, খুলনা আলিয়া মাদ্রাসা"
                     : contribution.user.userType === "WELL_WISHER"
                     ? "শুভাকাঙ্ক্ষী ও সহযোগী"
                     : "দাখিল ২০১২, খুলনা আলিয়া মাদ্রাসা"}
                 </span>
               </div>
-              {contribution.user.classRoll && (
+              {!isAnon && contribution.user.classRoll && (
                 <div>
                   <span className="text-[11px] text-slate-500 block">শ্রেণি রোল:</span>
                   <span className="text-sm font-semibold text-slate-800 font-mono">
@@ -298,7 +309,7 @@ export default async function ReceiptVerificationPage({ params }: Props) {
                   </span>
                 </div>
               )}
-              {sectionLabel && (
+              {!isAnon && sectionLabel && (
                 <div>
                   <span className="text-[11px] text-slate-500 block">শাখা / বিভাগ:</span>
                   <span className="text-sm font-semibold text-slate-800">
@@ -312,7 +323,7 @@ export default async function ReceiptVerificationPage({ params }: Props) {
                   {maskedPhone}
                 </span>
               </div>
-              {contribution.user.occupation && (
+              {!isAnon && contribution.user.occupation && (
                 <div>
                   <span className="text-[11px] text-slate-500 block">পেশা:</span>
                   <span className="text-sm font-semibold text-slate-800">

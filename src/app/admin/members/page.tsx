@@ -23,6 +23,7 @@ export default async function AdminMembersPage() {
       userType: true,
       isActive: true,
       isClaimed: true,
+      isAnonymous: true,
       bloodGroup: true,
       studentGroup: true,
       classRoll: true,

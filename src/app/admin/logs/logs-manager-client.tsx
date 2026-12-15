@@ -89,6 +89,26 @@ const ACTION_MAP: Record<
     badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
     icon: UserPlus,
   },
+  CREATE_OFFLINE_MEMBER: {
+    label: "অফলাইন সদস্য যোগ",
+    badgeClass: "bg-amber-50 text-amber-800 border-amber-200",
+    icon: UserPlus,
+  },
+  CREATE_ANONYMOUS_DONOR: {
+    label: "গোপন দাতা যোগ",
+    badgeClass: "bg-slate-900 text-amber-300 border-slate-700",
+    icon: UserPlus,
+  },
+  TOGGLE_FUND_PUBLIC_BALANCE: {
+    label: "পাবলিক ব্যালেন্স দৃশ্যমানতা",
+    badgeClass: "bg-emerald-50 text-emerald-800 border-emerald-200",
+    icon: Landmark,
+  },
+  UPDATE_COMMITMENT: {
+    label: "মাসিক ওয়াদা হালনাগাদ",
+    badgeClass: "bg-indigo-50 text-indigo-800 border-indigo-200",
+    icon: Landmark,
+  },
   UPDATE_USER_DETAILS: {
     label: "সদস্য তথ্য আপডেট",
     badgeClass: "bg-blue-50 text-blue-800 border-blue-200",
@@ -142,6 +162,9 @@ const FIELD_TRANSLATIONS: Record<string, string> = {
   oldStatus: "পূর্বের স্ট্যাটাস",
   newStatus: "নতুন স্ট্যাটাস",
   isActive: "অ্যাকাউন্ট সক্রিয়তা",
+  isAnonymous: "আনোনিমাস দাতা মোড",
+  showBalancePublicly: "পাবলিক ব্যালেন্স প্রদর্শন",
+  committedAmount: "মাসিক ওয়াদা",
   bloodGroup: "রক্তের গ্রুপ",
   studentGroup: "বিভাগ",
   classRoll: "ক্লাস রোল",

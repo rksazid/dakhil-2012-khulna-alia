@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import { formatCurrency, toBengaliNumber } from "@/lib/utils";
 import { PaymentMethod, PaymentStatus } from "@prisma/client";
 import {
@@ -11,6 +12,7 @@ import {
   deleteShareLinkAction,
 } from "@/actions/ledger-actions";
 import { adminUpdateUserCommitmentAction } from "@/actions/fund-actions";
+import { createOfflineMemberAction } from "@/actions/member-actions";
 import {
   getNextMonthYear,
   sortMonthYears,
@@ -37,6 +39,8 @@ import {
   Trash2,
   Globe,
   RefreshCw,
+  UserPlus,
+  EyeOff,
 } from "lucide-react";
 
 export interface LedgerContribution {
@@ -54,6 +58,8 @@ export interface LedgerMember {
   name: string;
   phone: string;
   isClaimed?: boolean;
+  isAnonymous?: boolean;
+  userType?: string;
   avatarUrl?: string | null;
   thumbnailUrl?: string | null;
   committedAmount?: number | null;
@@ -75,12 +81,21 @@ export function SpreadsheetLedger({
   members,
   canEdit,
 }: SpreadsheetLedgerProps) {
+  const router = useRouter();
   const [searchQuery, setSearchQuery] = useState("");
   const [monthsList, setMonthsList] = useState<string[]>(months);
   const [membersList, setMembersList] = useState<LedgerMember[]>(members);
   const [isAddMonthModalOpen, setIsAddMonthModalOpen] = useState(false);
   const [customMonthIndex, setCustomMonthIndex] = useState<number>(0);
   const [customYear, setCustomYear] = useState<number>(2027);
+
+  // Add Anonymous Donor States
+  const [isAddAnonModalOpen, setIsAddAnonModalOpen] = useState(false);
+  const [anonName, setAnonName] = useState("");
+  const [anonCommitment, setAnonCommitment] = useState("");
+  const [anonNote, setAnonNote] = useState("");
+  const [anonFeedback, setAnonFeedback] = useState<{ type: "success" | "error"; message: string } | null>(null);
+  const [isAnonPending, startAnonTransition] = useTransition();
 
   // Commitment Edit States
   const [editingCommitmentMember, setEditingCommitmentMember] = useState<LedgerMember | null>(null);
@@ -209,14 +224,14 @@ export function SpreadsheetLedger({
   const openCommitmentModal = (member: LedgerMember) => {
     if (!canEdit) return;
     setEditingCommitmentMember(member);
-    setCommitmentInput(member.committedAmount ? String(member.committedAmount) : "500");
+    setCommitmentInput(member.committedAmount ? String(member.committedAmount) : "0");
     setCommitmentFeedback(null);
   };
 
   const handleSaveCommitment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingCommitmentMember) return;
-    const amount = parseFloat(commitmentInput);
+    const amount = commitmentInput.trim() === "" ? 0 : parseFloat(commitmentInput);
     if (isNaN(amount) || amount < 0) {
       setCommitmentFeedback({ type: "error", message: "সঠিক টাকার পরিমাণ লিখুন।" });
       return;
@@ -227,12 +242,63 @@ export function SpreadsheetLedger({
       if (res.success) {
         setMembersList((prev) =>
           prev.map((m) =>
-            m.id === editingCommitmentMember.id ? { ...m, committedAmount: amount } : m
+            m.id === editingCommitmentMember.id
+              ? { ...m, committedAmount: amount > 0 ? amount : null }
+              : m
           )
         );
         setEditingCommitmentMember(null);
       } else {
         setCommitmentFeedback({ type: "error", message: res.error || "আপডেট ব্যর্থ হয়েছে।" });
+      }
+    });
+  };
+
+  const handleCreateAnonymousDonor = (e: React.FormEvent) => {
+    e.preventDefault();
+    setAnonFeedback(null);
+    const trimmedName = anonName.trim();
+    if (!trimmedName) {
+      setAnonFeedback({ type: "error", message: "গোপন দাতার জন্য একটি রেফারেন্স নাম লিখুন।" });
+      return;
+    }
+
+    const formData = new FormData();
+    formData.set("name", trimmedName);
+    formData.set("userType", "ANONYMOUS");
+    formData.set("isAnonymous", "true");
+    formData.set("initialFundId", fundId);
+    if (anonCommitment.trim()) {
+      formData.set("initialCommitment", anonCommitment.trim());
+    }
+    if (anonNote.trim()) {
+      formData.set("note", anonNote.trim());
+    }
+
+    startAnonTransition(async () => {
+      const res = await createOfflineMemberAction(formData);
+      if (res.success && res.user) {
+        const parsedCommit = parseFloat(anonCommitment);
+        setMembersList((prev) => [
+          ...prev,
+          {
+            id: res.user.id,
+            name: res.user.name,
+            phone: res.user.phone,
+            isClaimed: false,
+            isAnonymous: true,
+            userType: "ANONYMOUS",
+            committedAmount: !isNaN(parsedCommit) && parsedCommit > 0 ? parsedCommit : null,
+            contributions: {},
+          },
+        ]);
+        setIsAddAnonModalOpen(false);
+        setAnonName("");
+        setAnonCommitment("");
+        setAnonNote("");
+        router.refresh();
+      } else {
+        setAnonFeedback({ type: "error", message: res.error || "গোপন দাতা যোগ করতে ব্যর্থ হয়েছে।" });
       }
     });
   };
@@ -376,6 +442,18 @@ export function SpreadsheetLedger({
                 <CalendarPlus className="w-3.5 h-3.5 text-emerald-700" />
                 <span>কাস্টম মাস...</span>
               </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setAnonFeedback(null);
+                  setIsAddAnonModalOpen(true);
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 rounded-lg transition shadow-2xs"
+                title="শুধুমাত্র লেজার ও অ্যাডমিন প্যানেলে প্রদর্শনের জন্য গোপন দাতা যোগ করুন"
+              >
+                <UserPlus className="w-3.5 h-3.5 text-amber-300" />
+                <span>+ গোপন দাতা</span>
+              </button>
             </div>
           )}
           <button
@@ -459,13 +537,21 @@ export function SpreadsheetLedger({
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5 flex-wrap">
                           <p className="font-semibold text-slate-900 truncate">{member.name}</p>
-                          {(member.isClaimed === false || member.phone.startsWith("offline_")) && (
+                          {member.isAnonymous || member.userType === "ANONYMOUS" ? (
+                            <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-slate-900 text-amber-300 border border-slate-700 shrink-0 inline-flex items-center gap-0.5">
+                              <EyeOff className="w-2.5 h-2.5" /> গোপন দাতা
+                            </span>
+                          ) : (member.isClaimed === false || member.phone.startsWith("offline_")) && (
                             <span className="text-[9px] px-1.5 py-0.2 rounded font-bold bg-amber-100 text-amber-900 border border-amber-300 shrink-0">
                               অফলাইন
                             </span>
                           )}
                         </div>
-                        {member.phone.startsWith("offline_") ? (
+                        {member.isAnonymous || member.userType === "ANONYMOUS" ? (
+                          <span className="text-[10px] text-slate-500 font-sans">
+                            আনোনিমাস • শুধুমাত্র লেজার ও অ্যাডমিন প্যানেলে দৃশ্যমান
+                          </span>
+                        ) : member.phone.startsWith("offline_") || member.phone.startsWith("anon_") ? (
                           <span className="text-[10px] text-amber-800 font-sans font-medium bg-amber-50 px-1.5 py-0.2 rounded border border-amber-200">
                             নম্বর যুক্ত নেই
                           </span>
@@ -819,7 +905,7 @@ export function SpreadsheetLedger({
                   autoFocus
                 />
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {[100, 200, 300, 500, 1000, 2000].map((amt) => (
+                  {[0, 100, 200, 300, 500, 1000, 2000].map((amt) => (
                     <button
                       key={amt}
                       type="button"
@@ -830,7 +916,7 @@ export function SpreadsheetLedger({
                           : "bg-slate-50 hover:bg-slate-100 text-slate-700 border-slate-200"
                       }`}
                     >
-                      ৳{toBengaliNumber(amt)}
+                      {amt === 0 ? "নির্ধারিত নেই (০)" : `৳${toBengaliNumber(amt)}`}
                     </button>
                   ))}
                 </div>
@@ -1050,6 +1136,108 @@ export function SpreadsheetLedger({
                 </button>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* Modal 5: Quick Add Anonymous Donor Modal */}
+      {isAddAnonModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white rounded-3xl shadow-2xl border border-slate-200 max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center gap-2">
+                <div className="w-9 h-9 rounded-xl bg-slate-900 text-amber-300 flex items-center justify-center">
+                  <EyeOff className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm sm:text-base">
+                    নতুন গোপন দাতা (Anonymous) যোগ করুন
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    শুধুমাত্র অ্যাডমিন প্যানেল ও লেজারে থাকবে (পাবলিক ডিরেক্টরিতে দেখাবে না)
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsAddAnonModalOpen(false)}
+                className="text-slate-400 hover:text-slate-600 p-1 rounded-lg hover:bg-slate-100"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {anonFeedback && (
+              <div className="p-2.5 rounded-xl bg-red-50 text-red-800 border border-red-200 text-xs font-semibold">
+                {anonFeedback.message}
+              </div>
+            )}
+
+            <form onSubmit={handleCreateAnonymousDonor} className="space-y-3.5">
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  অভ্যন্তরীণ রেফারেন্স নাম *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={anonName}
+                  onChange={(e) => setAnonName(e.target.value)}
+                  placeholder="যেমন: গোপন দাতা ক / পরিচিত শুভাকাঙ্ক্ষী (শুধু অ্যাডমিন দেখবে)"
+                  className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:ring-2 focus:ring-emerald-500"
+                  autoFocus
+                />
+                <p className="text-[10px] text-slate-500 mt-1">
+                  শেয়ারকৃত পাবলিক লেজারে এই নাম গোপন রেখে &quot;গোপন দাতা #১&quot; হিসেবে দেখানো হবে।
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  মাসিক ওয়াদা (ঐচ্ছিক - ফিক্সড না থাকলে খালি রাখুন)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  value={anonCommitment}
+                  onChange={(e) => setAnonCommitment(e.target.value)}
+                  placeholder="খালি রাখলে কোনো নির্ধারিত ওয়াদা থাকবে না"
+                  className="w-full px-3 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl font-mono"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  নোট (ঐচ্ছিক)
+                </label>
+                <input
+                  type="text"
+                  value={anonNote}
+                  onChange={(e) => setAnonNote(e.target.value)}
+                  placeholder="যেকোনো অভ্যন্তরীণ নোট"
+                  className="w-full px-3 py-2 text-xs border border-slate-300 rounded-xl"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  onClick={() => setIsAddAnonModalOpen(false)}
+                  className="px-3.5 py-2 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-xl"
+                >
+                  বাতিল
+                </button>
+                <button
+                  type="submit"
+                  disabled={isAnonPending}
+                  className="px-4 py-2 text-xs font-bold bg-slate-900 hover:bg-slate-800 text-white rounded-xl flex items-center gap-1.5 disabled:opacity-50"
+                >
+                  {isAnonPending && <Loader2 className="w-3.5 h-3.5 animate-spin" />}
+                  <span>গোপন দাতা যোগ করুন</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

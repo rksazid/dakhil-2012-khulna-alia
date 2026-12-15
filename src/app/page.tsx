@@ -102,17 +102,36 @@ export default async function HomePage() {
   });
 
   const totalMembers = await prisma.user.count({
-    where: { isActive: true },
+    where: { isActive: true, isAnonymous: false },
   });
 
-  const allVerifiedContributions = await prisma.monthlyContribution.aggregate({
-    where: { status: "VERIFIED" },
-    _sum: { amountPaid: true },
-  });
+  const isGlobalPublicBalanceVisible = settings["public_fund_balance_visible"] === "true";
+  const publicFundIds = activeFunds
+    .filter((f) => f.showBalancePublicly)
+    .map((f) => f.id);
+  const canViewSummaryFinancials =
+    Boolean(session) || isGlobalPublicBalanceVisible || publicFundIds.length > 0;
 
-  const allExpenses = await prisma.fundExpense.aggregate({
-    _sum: { amount: true },
-  });
+  const summaryFundFilter =
+    Boolean(session) || isGlobalPublicBalanceVisible
+      ? {}
+      : { fundId: { in: publicFundIds } };
+
+  const allVerifiedContributions =
+    canViewSummaryFinancials
+      ? await prisma.monthlyContribution.aggregate({
+          where: { status: "VERIFIED", ...summaryFundFilter },
+          _sum: { amountPaid: true },
+        })
+      : { _sum: { amountPaid: 0 } };
+
+  const allExpenses =
+    canViewSummaryFinancials
+      ? await prisma.fundExpense.aggregate({
+          where: summaryFundFilter,
+          _sum: { amount: true },
+        })
+      : { _sum: { amount: 0 } };
 
   const totalCollected = Number(allVerifiedContributions._sum.amountPaid || 0);
   const totalSpent = Number(allExpenses._sum.amount || 0);
@@ -120,8 +139,7 @@ export default async function HomePage() {
     (sum, f) => sum + Number(f.currentBalance),
     0
   );
-  const isPublicBalanceVisible = settings["public_fund_balance_visible"] === "true";
-  const canViewFinancials = Boolean(session) || isPublicBalanceVisible;
+  const canViewFinancials = canViewSummaryFinancials;
 
   // 3. Fetch Latest Notices
   const latestNotices = await prisma.notice.findMany({
@@ -139,7 +157,7 @@ export default async function HomePage() {
 
   // 5. Fetch Sample Members for Directory Preview
   const showcaseMembers = await prisma.user.findMany({
-    where: { isActive: true },
+    where: { isActive: true, isAnonymous: false },
     take: 6,
     orderBy: { createdAt: "asc" },
     select: {
@@ -338,6 +356,8 @@ export default async function HomePage() {
                 const target = Number(fund.targetAmount || 0);
                 const balance = Number(fund.currentBalance);
                 const percent = target > 0 ? Math.min(Math.round((balance / target) * 100), 100) : 100;
+                const canViewFundCardFinancials =
+                  Boolean(session) || isGlobalPublicBalanceVisible || fund.showBalancePublicly;
 
                 return (
                   <div
@@ -367,7 +387,7 @@ export default async function HomePage() {
                         <div>
                           <div className="flex justify-between text-xs mb-1 items-center">
                             <span className="text-slate-500">বর্তমান স্থিতি:</span>
-                            {canViewFinancials ? (
+                            {canViewFundCardFinancials ? (
                               <span className="font-bold text-emerald-800">
                                 {formatCurrency(balance)}
                               </span>
@@ -393,7 +413,9 @@ export default async function HomePage() {
                           {target > 0 && (
                             <div className="flex justify-between text-[11px] text-slate-400 mt-1">
                               <span>
-                                {canViewFinancials ? `টার্গেট: ${formatCurrency(target)}` : "লক্ষ্যমাত্রা অর্জনের ধারা"}
+                                {canViewFundCardFinancials
+                                  ? `টার্গেট: ${formatCurrency(target)}`
+                                  : "লক্ষ্যমাত্রা অর্জনের ধারা"}
                               </span>
                               <span>{toBengaliNumber(percent)}% সংগৃহীত</span>
                             </div>

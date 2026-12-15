@@ -30,7 +30,7 @@ export default async function FundsPage() {
     }),
   ]);
 
-  const canViewFinancials = Boolean(session) || balanceSetting?.value === "true";
+  const isGlobalPublicVisible = Boolean(session) || balanceSetting?.value === "true";
 
   const userCommitmentMap = new Map(
     userCommitments.map((c) => [c.fundId, Number(c.committedAmount)])
@@ -68,6 +68,7 @@ export default async function FundsPage() {
             const balance = Number(fund.currentBalance);
             const percent = target > 0 ? Math.min(Math.round((balance / target) * 100), 100) : 100;
             const myCommittedAmount = userCommitmentMap.get(fund.id);
+            const canViewFundFinancials = isGlobalPublicVisible || fund.showBalancePublicly;
 
             return (
               <div
@@ -108,7 +109,7 @@ export default async function FundsPage() {
                     <div>
                       <div className="flex justify-between text-xs mb-1 font-medium items-center">
                         <span className="text-slate-500">বর্তমান তহবিল স্থিতি:</span>
-                        {canViewFinancials ? (
+                        {canViewFundFinancials ? (
                           <span className="font-bold text-emerald-800 text-sm">
                             {formatCurrency(balance)}
                           </span>
@@ -134,7 +135,7 @@ export default async function FundsPage() {
                       {target > 0 && (
                         <div className="flex justify-between text-[11px] text-slate-400 mt-1">
                           <span>
-                            {canViewFinancials ? `টার্গেট: ${formatCurrency(target)}` : "লক্ষ্যমাত্রা অর্জনের ধারা"}
+                            {canViewFundFinancials ? `টার্গেট: ${formatCurrency(target)}` : "লক্ষ্যমাত্রা অর্জনের ধারা"}
                           </span>
                           <span>{toBengaliNumber(percent)}% সংগৃহীত</span>
                         </div>

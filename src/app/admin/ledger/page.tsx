@@ -71,6 +71,8 @@ export default async function AdminLedgerPage({ searchParams }: AdminLedgerPageP
       name: true,
       phone: true,
       isClaimed: true,
+      isAnonymous: true,
+      userType: true,
       avatarUrl: true,
       thumbnailUrl: true,
       commitments: {
@@ -113,6 +115,8 @@ export default async function AdminLedgerPage({ searchParams }: AdminLedgerPageP
       name: m.name,
       phone: m.phone,
       isClaimed: m.isClaimed,
+      isAnonymous: m.isAnonymous,
+      userType: m.userType,
       avatarUrl: m.avatarUrl,
       thumbnailUrl: m.thumbnailUrl,
       committedAmount: m.commitments[0]?.committedAmount

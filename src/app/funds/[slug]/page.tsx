@@ -76,7 +76,8 @@ export default async function FundDetailPage({ params }: FundDetailPageProps) {
   const balanceSetting = await prisma.siteSetting.findUnique({
     where: { key: "public_fund_balance_visible" },
   });
-  const canViewFinancials = Boolean(session) || balanceSetting?.value === "true";
+  const canViewFinancials =
+    Boolean(session) || fund.showBalancePublicly || balanceSetting?.value === "true";
 
   // Check if current user has an active commitment
   let userCommitment = null;
