@@ -27,7 +27,8 @@ export async function createNoticeAction(formData: FormData) {
       return { success: false, error: "নোটিশের শিরোনাম ও বিস্তারিত বিবরণ আবশ্যক।" };
     }
 
-    const uniqueSlug = `${slug}-${Date.now().toString().slice(-4)}`;
+    const baseSlug = slug || "notice";
+    const uniqueSlug = `${baseSlug}-${Date.now().toString().slice(-6)}`;
 
     const notice = await prisma.notice.create({
       data: {
@@ -54,9 +55,10 @@ export async function createNoticeAction(formData: FormData) {
     });
 
     revalidatePath("/notices");
+    revalidatePath("/notices", "layout");
     revalidatePath("/admin/notices");
     revalidatePath("/");
-    return { success: true, noticeId: notice.id };
+    return { success: true, noticeId: notice.id, slug: notice.slug };
   } catch (err: unknown) {
     console.error("Create notice error:", err);
     return { success: false, error: "নোটিশ প্রকাশ করতে ব্যর্থ হয়েছে।" };
@@ -99,6 +101,7 @@ export async function updateNoticeAction(id: string, formData: FormData) {
     });
 
     revalidatePath("/notices");
+    revalidatePath("/notices", "layout");
     revalidatePath("/admin/notices");
     revalidatePath("/");
     return { success: true };
@@ -128,6 +131,7 @@ export async function deleteNoticeAction(id: string) {
     });
 
     revalidatePath("/notices");
+    revalidatePath("/notices", "layout");
     revalidatePath("/admin/notices");
     revalidatePath("/");
     return { success: true };
@@ -147,6 +151,7 @@ export async function togglePinNoticeAction(id: string, isPinned: boolean) {
     });
 
     revalidatePath("/notices");
+    revalidatePath("/notices", "layout");
     revalidatePath("/admin/notices");
     revalidatePath("/");
     return { success: true };
@@ -166,6 +171,7 @@ export async function togglePublishNoticeAction(id: string, isPublished: boolean
     });
 
     revalidatePath("/notices");
+    revalidatePath("/notices", "layout");
     revalidatePath("/admin/notices");
     revalidatePath("/");
     return { success: true };

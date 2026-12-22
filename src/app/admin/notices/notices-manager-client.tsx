@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { formatBengaliDate } from "@/lib/utils";
 import { NoticeCategory } from "@prisma/client";
 import {
@@ -10,8 +11,9 @@ import {
   togglePinNoticeAction,
   togglePublishNoticeAction,
 } from "@/actions/notice-actions";
-import { Bell, Plus, Pin, Trash2, Edit2, Calendar, Eye, Edit3 } from "lucide-react";
+import { Bell, Plus, Pin, Trash2, Edit2, Calendar, Eye, Edit3, ExternalLink } from "lucide-react";
 import { MarkdownContent } from "@/components/ui/markdown-content";
+import { NoticeShareButton } from "@/components/notices/notice-share-button";
 
 interface NoticeData {
   id: string;
@@ -236,7 +238,17 @@ export function NoticesManagerClient({ notices }: { notices: NoticeData[] }) {
                   {n.isPinned ? "আনপিন" : "পিন"}
                 </button>
               </div>
-              <div className="flex items-center gap-1">
+              <div className="flex items-center gap-1.5 flex-wrap justify-end">
+                <NoticeShareButton slug={n.slug} title={n.title} compact />
+                <Link
+                  href={`/notices/${n.slug}`}
+                  target="_blank"
+                  className="inline-flex items-center gap-1 px-2 py-1 text-[11px] font-semibold text-emerald-700 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 rounded-lg transition"
+                  title="আলাদা পেইজে নোটিশটি দেখুন"
+                >
+                  <ExternalLink className="w-3 h-3" />
+                  <span>দেখুন</span>
+                </Link>
                 <button
                   onClick={() => handleOpenEdit(n)}
                   className="p-1.5 text-slate-400 hover:text-emerald-700 rounded-lg"

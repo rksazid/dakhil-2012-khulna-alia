@@ -5,7 +5,8 @@ import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { formatBengaliDate } from "@/lib/utils";
 import { MarkdownContent } from "@/components/ui/markdown-content";
-import { Bell, Pin, Calendar, User, AlertCircle, FileText } from "lucide-react";
+import { NoticeShareButton } from "@/components/notices/notice-share-button";
+import { Bell, Pin, Calendar, User, ArrowRight } from "lucide-react";
 
 
 export default async function NoticesPage() {
@@ -91,16 +92,32 @@ export default async function NoticesPage() {
 
                 <div className="space-y-3">
                   <h2 className="text-lg sm:text-xl font-bold text-slate-900 leading-snug">
-                    {notice.title}
+                    <Link
+                      href={`/notices/${notice.slug}`}
+                      className="hover:text-emerald-800 transition"
+                    >
+                      {notice.title}
+                    </Link>
                   </h2>
                   <MarkdownContent content={notice.content} className="text-xs sm:text-sm" />
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
                   <span className="flex items-center gap-1.5">
                     <User className="w-3.5 h-3.5 text-emerald-600" />
                     <span>প্রকাশক: {notice.author?.name || "কমিটি"}</span>
                   </span>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <NoticeShareButton slug={notice.slug} title={notice.title} compact />
+                    <Link
+                      href={`/notices/${notice.slug}`}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 hover:bg-emerald-100 font-semibold text-[11px] transition"
+                    >
+                      <span>আলাদা পেইজে পড়ুন</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </Link>
+                  </div>
                 </div>
               </article>
             ))}

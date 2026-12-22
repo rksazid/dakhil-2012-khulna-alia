@@ -490,6 +490,8 @@ export default async function HomePage() {
                           ? "জরুরি নোটিশ"
                           : notice.category === "MEETING"
                           ? "সভা আহ্বান"
+                          : notice.category === "FUND"
+                          ? "তহবিল সংক্রান্ত"
                           : "সাধারণ বার্তা"}
                       </span>
                       <span className="text-[11px] text-slate-400">
@@ -498,7 +500,9 @@ export default async function HomePage() {
                     </div>
 
                     <h3 className="text-base font-bold text-slate-900 hover:text-emerald-800 transition line-clamp-2">
-                      {notice.title}
+                      <Link href={`/notices/${notice.slug}`}>
+                        {notice.title}
+                      </Link>
                     </h3>
 
                     <div className="line-clamp-3 text-xs text-slate-600">
@@ -511,7 +515,7 @@ export default async function HomePage() {
                       প্রকাশক: {notice.author?.name || "কমিটি"}
                     </span>
                     <Link
-                      href={`/notices`}
+                      href={`/notices/${notice.slug}`}
                       className="font-semibold text-emerald-700 hover:text-emerald-800"
                     >
                       বিস্তারিত পড়ুন →
