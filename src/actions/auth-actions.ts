@@ -10,6 +10,7 @@ import {
   requireAuth,
 } from "@/lib/auth";
 import { deleteFromVercelBlob } from "@/lib/blob";
+import { logActivity } from "@/lib/activity-logger";
 import { Role } from "@prisma/client";
 import { revalidatePath } from "next/cache";
 
@@ -250,5 +251,68 @@ export async function updateProfileAction(formData: FormData) {
   } catch (err: unknown) {
     console.error("Update profile error:", err);
     return { success: false, error: "প্রোফাইল আপডেট ব্যর্থ হয়েছে।" };
+  }
+}
+
+export async function changePasswordAction(formData: FormData) {
+  try {
+    const user = await requireAuth();
+
+    const currentPassword = (formData.get("currentPassword") as string) || "";
+    const newPassword = (formData.get("newPassword") as string) || "";
+    const confirmPassword = (formData.get("confirmPassword") as string) || "";
+
+    if (!currentPassword || !newPassword || !confirmPassword) {
+      return { success: false, error: "বর্তমান ও নতুন পাসওয়ার্ডের সব ঘর পূরণ করুন।" };
+    }
+
+    if (newPassword.length < 6) {
+      return { success: false, error: "নতুন পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।" };
+    }
+
+    if (newPassword !== confirmPassword) {
+      return { success: false, error: "নতুন পাসওয়ার্ড ও নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।" };
+    }
+
+    if (currentPassword === newPassword) {
+      return { success: false, error: "নতুন পাসওয়ার্ড বর্তমান পাসওয়ার্ডের চেয়ে ভিন্ন হতে হবে।" };
+    }
+
+    const dbUser = await prisma.user.findUnique({
+      where: { id: user.id },
+      select: { id: true, name: true, passwordHash: true },
+    });
+
+    if (!dbUser) {
+      return { success: false, error: "ব্যবহারকারী পাওয়া যায়নি।" };
+    }
+
+    const isCurrentValid = await verifyPassword(currentPassword, dbUser.passwordHash);
+    if (!isCurrentValid) {
+      return { success: false, error: "বর্তমান পাসওয়ার্ডটি সঠিক নয়।" };
+    }
+
+    const newPasswordHash = await hashPassword(newPassword);
+
+    await prisma.user.update({
+      where: { id: user.id },
+      data: { passwordHash: newPasswordHash },
+    });
+
+    await logActivity({
+      action: "CHANGE_PASSWORD",
+      entityType: "USER",
+      entityId: user.id,
+      performedByUserId: user.id,
+      details: {
+        memberName: dbUser.name,
+        summary: `${dbUser.name} নিজের অ্যাকাউন্টের পাসওয়ার্ড পরিবর্তন করেছেন।`,
+      },
+    });
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error("Change password error:", err);
+    return { success: false, error: "পাসওয়ার্ড পরিবর্তন করতে সমস্যা হয়েছে।" };
   }
 }

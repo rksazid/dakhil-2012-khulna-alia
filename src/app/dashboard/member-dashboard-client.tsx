@@ -7,7 +7,7 @@ import { getDefaultRollingMonths } from "@/lib/months";
 import { PaymentMethod, PaymentStatus, CommitmentStatus } from "@prisma/client";
 import { recordMonthlyContributionAction } from "@/actions/ledger-actions";
 import { createOrUpdateCommitmentAction } from "@/actions/fund-actions";
-import { updateProfileAction } from "@/actions/auth-actions";
+import { updateProfileAction, changePasswordAction } from "@/actions/auth-actions";
 import {
   markNotificationAsReadAction,
   markAllNotificationsAsReadAction,
@@ -35,6 +35,10 @@ import {
   MessageSquare,
   AlertCircle,
   Sparkles,
+  Lock,
+  Eye,
+  EyeOff,
+  ShieldCheck,
 } from "lucide-react";
 
 interface FundItem {
@@ -117,7 +121,11 @@ export function MemberDashboardClient({
   const router = useRouter();
   const tabFromUrl = searchParams.get("tab");
   const [activeTab, setActiveTab] = useState<"history" | "commitments" | "notifications" | "profile">(
-    tabFromUrl === "notifications" ? "notifications" : "history"
+    tabFromUrl === "notifications"
+      ? "notifications"
+      : tabFromUrl === "profile"
+      ? "profile"
+      : "history"
   );
   const [userNotifications, setUserNotifications] = useState(notifications);
   const [isPaymentModalOpen, setIsPaymentModalOpen] = useState(false);
@@ -173,6 +181,16 @@ export function MemberDashboardClient({
   const [commitFundId, setCommitFundId] = useState(funds[0]?.id || "");
   const [commitAmount, setCommitAmount] = useState<number>(500);
   const [commitStartMonth, setCommitStartMonth] = useState("অক্টোবর-২৬");
+
+  // Password change states
+  const [isPasswordPending, startPasswordTransition] = useTransition();
+  const [passwordFeedback, setPasswordFeedback] = useState<{
+    type: "success" | "error";
+    message: string;
+  } | null>(null);
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
   const monthOptions = getDefaultRollingMonths(18);
 
@@ -253,6 +271,58 @@ export function MemberDashboardClient({
     });
   };
 
+  const handlePasswordSubmit = (e: React.FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const form = e.currentTarget;
+    const formData = new FormData(form);
+    const newPassword = (formData.get("newPassword") as string) || "";
+    const confirmPassword = (formData.get("confirmPassword") as string) || "";
+
+    setPasswordFeedback(null);
+
+    if (newPassword.length < 6) {
+      setPasswordFeedback({
+        type: "error",
+        message: "নতুন পাসওয়ার্ড অন্তত ৬ অক্ষরের হতে হবে।",
+      });
+      return;
+    }
+
+    if (newPassword !== confirmPassword) {
+      setPasswordFeedback({
+        type: "error",
+        message: "নতুন পাসওয়ার্ড ও নিশ্চিতকরণ পাসওয়ার্ড মিলছে না।",
+      });
+      return;
+    }
+
+    startPasswordTransition(async () => {
+      try {
+        const res = await changePasswordAction(formData);
+        if (res.success) {
+          setPasswordFeedback({
+            type: "success",
+            message: "আপনার পাসওয়ার্ড সফলভাবে আপডেট করা হয়েছে। পরবর্তীতে নতুন পাসওয়ার্ড দিয়ে লগইন করুন।",
+          });
+          form.reset();
+          setShowCurrentPassword(false);
+          setShowNewPassword(false);
+          setShowConfirmPassword(false);
+        } else {
+          setPasswordFeedback({
+            type: "error",
+            message: res.error || "পাসওয়ার্ড পরিবর্তন ব্যর্থ হয়েছে।",
+          });
+        }
+      } catch {
+        setPasswordFeedback({
+          type: "error",
+          message: "পাসওয়ার্ড পরিবর্তন করতে সমস্যা হয়েছে। অনুগ্রহ করে আবার চেষ্টা করুন।",
+        });
+      }
+    });
+  };
+
   return (
     <div className="space-y-6">
       {/* Feedback Banner */}
@@ -305,7 +375,7 @@ export function MemberDashboardClient({
                 : "text-slate-600 hover:bg-slate-100"
             }`}
           >
-            প্রোফাইল সেটিংস
+            প্রোফাইল ও পাসওয়ার্ড
           </button>
           <button
             onClick={() => setActiveTab("notifications")}
@@ -513,7 +583,8 @@ export function MemberDashboardClient({
 
       {/* Tab 3: Profile Settings */}
       {activeTab === "profile" && (
-        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-6 max-w-3xl">
+        <div className="space-y-6 max-w-3xl">
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-6">
           <div className="border-b border-slate-100 pb-3">
             <h3 className="text-base font-bold text-slate-900">প্রোফাইল ও ডিরেক্টরি তথ্য হালনাগাদ</h3>
             <p className="text-xs text-slate-500">
@@ -747,6 +818,170 @@ export function MemberDashboardClient({
               </button>
             </div>
           </form>
+        </div>
+
+        {/* Security & Password Change Card */}
+        <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-xs space-y-5">
+          <div className="flex items-start gap-3 border-b border-slate-100 pb-4">
+            <div className="w-10 h-10 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center shrink-0">
+              <ShieldCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h3 className="text-base font-bold text-slate-900">
+                নিরাপত্তা ও পাসওয়ার্ড পরিবর্তন
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                আপনার অ্যাকাউন্ট সুরক্ষিত রাখতে বর্তমান পাসওয়ার্ড যাচাই করে নতুন পাসওয়ার্ড সেট করুন।
+              </p>
+            </div>
+          </div>
+
+          {passwordFeedback && (
+            <div
+              className={`p-3.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+                passwordFeedback.type === "success"
+                  ? "bg-emerald-50 text-emerald-900 border-emerald-300"
+                  : "bg-red-50 text-red-900 border-red-300"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                {passwordFeedback.type === "success" ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-red-600 shrink-0" />
+                )}
+                {passwordFeedback.message}
+              </span>
+              <button
+                type="button"
+                onClick={() => setPasswordFeedback(null)}
+                className="text-slate-400 hover:text-slate-700 shrink-0"
+              >
+                ✕
+              </button>
+            </div>
+          )}
+
+          <form onSubmit={handlePasswordSubmit} className="space-y-4">
+            <div>
+              <label
+                htmlFor="currentPassword"
+                className="block text-xs font-semibold text-slate-700 mb-1"
+              >
+                বর্তমান পাসওয়ার্ড *
+              </label>
+              <div className="relative">
+                <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  id="currentPassword"
+                  name="currentPassword"
+                  type={showCurrentPassword ? "text" : "password"}
+                  autoComplete="current-password"
+                  required
+                  placeholder="আপনার বর্তমান পাসওয়ার্ড লিখুন"
+                  className="w-full pl-9 pr-10 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowCurrentPassword((prev) => !prev)}
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                  aria-label={showCurrentPassword ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+                >
+                  {showCurrentPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label
+                  htmlFor="newPassword"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  নতুন পাসওয়ার্ড (কমপক্ষে ৬ অক্ষর) *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="newPassword"
+                    name="newPassword"
+                    type={showNewPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                    placeholder="নতুন পাসওয়ার্ড লিখুন"
+                    className="w-full pl-9 pr-10 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                    aria-label={showNewPassword ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="confirmPassword"
+                  className="block text-xs font-semibold text-slate-700 mb-1"
+                >
+                  নতুন পাসওয়ার্ড নিশ্চিত করুন *
+                </label>
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                  <input
+                    id="confirmPassword"
+                    name="confirmPassword"
+                    type={showConfirmPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={6}
+                    required
+                    placeholder="পুনরায় নতুন পাসওয়ার্ড লিখুন"
+                    className="w-full pl-9 pr-10 py-2 text-xs sm:text-sm border border-slate-300 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-emerald-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowConfirmPassword((prev) => !prev)}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1"
+                    aria-label={showConfirmPassword ? "পাসওয়ার্ড লুকান" : "পাসওয়ার্ড দেখুন"}
+                  >
+                    {showConfirmPassword ? (
+                      <EyeOff className="w-4 h-4" />
+                    ) : (
+                      <Eye className="w-4 h-4" />
+                    )}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-[11px] text-slate-600 leading-relaxed">
+              💡 নিরাপত্তা টিপস: অন্য কারো সাথে আপনার পাসওয়ার্ড শেয়ার করবেন না। পাসওয়ার্ড ভুলে গেলে অ্যাডমিনের সাথে যোগাযোগ করে রিসেট করে নিতে পারবেন।
+            </div>
+
+            <div className="pt-1">
+              <button
+                type="submit"
+                disabled={isPasswordPending}
+                className="px-6 py-2.5 bg-slate-900 hover:bg-emerald-800 text-white font-bold text-xs sm:text-sm rounded-xl transition shadow-xs disabled:opacity-50 flex items-center gap-2"
+              >
+                <Lock className="w-4 h-4" />
+                {isPasswordPending ? "আপডেট হচ্ছে..." : "পাসওয়ার্ড আপডেট করুন"}
+              </button>
+            </div>
+          </form>
+        </div>
         </div>
       )}
 

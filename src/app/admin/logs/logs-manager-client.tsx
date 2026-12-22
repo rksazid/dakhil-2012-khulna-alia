@@ -114,6 +114,11 @@ const ACTION_MAP: Record<
     badgeClass: "bg-blue-50 text-blue-800 border-blue-200",
     icon: User,
   },
+  CHANGE_PASSWORD: {
+    label: "পাসওয়ার্ড পরিবর্তন",
+    badgeClass: "bg-slate-100 text-slate-800 border-slate-300",
+    icon: Shield,
+  },
   UPDATE_USER_ROLE: {
     label: "পদবি / রোল পরিবর্তন",
     badgeClass: "bg-purple-50 text-purple-800 border-purple-200",
