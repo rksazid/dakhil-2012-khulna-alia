@@ -4,7 +4,7 @@ import { getSession } from "@/lib/auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
 import { formatCurrency, toBengaliNumber } from "@/lib/utils";
-import { HeartHandshake, PhoneCall, ArrowRight, ShieldCheck, Users, Lock } from "lucide-react";
+import { HeartHandshake, PhoneCall, ArrowRight, ShieldCheck, Users, Lock, Table } from "lucide-react";
 
 
 export default async function FundsPage() {
@@ -149,15 +149,26 @@ export default async function FundsPage() {
                       </div>
                     )}
 
-                    <Link
-                      href={`/funds/${fund.slug}`}
-                      className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl transition shadow-2xs"
-                    >
-                      {myCommittedAmount !== undefined
-                        ? "চাঁদা এন্ট্রি ও পরিচালনা"
-                        : "শর্তাবলী দেখুন ও প্রতিশ্রুতি দিন"}{" "}
-                      <ArrowRight className="w-3.5 h-3.5" />
-                    </Link>
+                    <div className="space-y-2">
+                      <Link
+                        href={`/funds/${fund.slug}`}
+                        className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 text-xs font-semibold bg-emerald-800 hover:bg-emerald-900 text-white rounded-xl transition shadow-2xs"
+                      >
+                        {myCommittedAmount !== undefined
+                          ? "চাঁদা এন্ট্রি ও পরিচালনা"
+                          : "শর্তাবলী দেখুন ও প্রতিশ্রুতি দিন"}{" "}
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                      {session && (
+                        <Link
+                          href={`/funds/${fund.slug}/ledger`}
+                          className="w-full inline-flex items-center justify-center gap-1.5 py-2 text-xs font-bold bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl transition"
+                        >
+                          <Table className="w-3.5 h-3.5" />
+                          <span>সম্পূর্ণ লেজার তালিকা দেখুন</span>
+                        </Link>
+                      )}
+                    </div>
                   </div>
                 </div>
               </div>

@@ -4,13 +4,8 @@ import prisma from "@/lib/prisma";
 import { getSession } from "@/lib/auth";
 import { Navbar } from "@/components/layout/navbar";
 import { Footer } from "@/components/layout/footer";
-import { sortMonthYears } from "@/lib/months";
-import { formatBengaliDateTime, toBengaliNumber } from "@/lib/utils";
-import { PaymentStatus } from "@prisma/client";
-import {
-  SharedLedgerViewClient,
-  SharedLedgerMember,
-} from "@/components/ledger/shared-ledger-view-client";
+import { getReadOnlyFundLedgerData } from "@/lib/ledger-data";
+import { SharedLedgerViewClient } from "@/components/ledger/shared-ledger-view-client";
 import { ShieldAlert, ArrowLeft } from "lucide-react";
 import type { Metadata } from "next";
 
@@ -101,108 +96,7 @@ export default async function SharedLedgerPage({ params }: SharedLedgerPageProps
   }
 
   const fund = shareLink.fund;
-
-  // 1. Fetch distinct months recorded
-  const dbContributions = await prisma.monthlyContribution.findMany({
-    where: { fundId: fund.id, status: PaymentStatus.VERIFIED },
-    select: { monthYear: true },
-    distinct: ["monthYear"],
-  });
-
-  const baseMonths = ["অক্টোবর-২৬", "নভেম্বর-২৬", "ডিসেম্বর-২৬", "জানুয়ারি-২৭", "ফেব্রুয়ারি-২৭", "মার্চ-২৭"];
-  const allMonthsSet = new Set<string>([...baseMonths]);
-  dbContributions.forEach((c) => {
-    if (c.monthYear) allMonthsSet.add(c.monthYear);
-  });
-  const months = sortMonthYears(Array.from(allMonthsSet));
-
-  // 2. Fetch all members with their commitments and verified contributions
-  const members = await prisma.user.findMany({
-    where: { isActive: true },
-    select: {
-      id: true,
-      name: true,
-      phone: true,
-      classRoll: true,
-      studentGroup: true,
-      isAnonymous: true,
-      commitments: {
-        where: { fundId: fund.id },
-        select: { committedAmount: true },
-      },
-      contributions: {
-        where: { fundId: fund.id, status: PaymentStatus.VERIFIED },
-        select: { monthYear: true, amountPaid: true },
-      },
-    },
-    orderBy: [{ role: "asc" }, { name: "asc" }],
-  });
-
-  // Calculate Column Totals
-  const columnTotals: Record<string, number> = {};
-  months.forEach((m) => {
-    columnTotals[m] = 0;
-  });
-
-  let anonymousCounter = 0;
-  const sharedMembers: SharedLedgerMember[] = members.map((m) => {
-    const contributionMap: Record<string, number> = {};
-    m.contributions.forEach((c) => {
-      const amt = Number(c.amountPaid);
-      contributionMap[c.monthYear] = (contributionMap[c.monthYear] || 0) + amt;
-      columnTotals[c.monthYear] = (columnTotals[c.monthYear] || 0) + amt;
-    });
-
-    const isAnon = m.isAnonymous;
-    if (isAnon) anonymousCounter += 1;
-
-    return {
-      id: m.id,
-      name: isAnon ? `গোপন দাতা #${toBengaliNumber(anonymousCounter)}` : m.name,
-      phone: isAnon ? "" : m.phone,
-      classRoll: isAnon ? null : m.classRoll,
-      studentGroup: isAnon ? null : m.studentGroup,
-      committedAmount: m.commitments[0]?.committedAmount
-        ? Number(m.commitments[0].committedAmount)
-        : null,
-      contributions: contributionMap,
-    };
-  });
-
-  const grandTotal = Object.values(columnTotals).reduce((a, b) => a + b, 0);
-
-  // 3. Find latest update time and who updated it
-  const latestActivity = await prisma.activityLog.findFirst({
-    where: {
-      fundId: fund.id,
-      entityType: { in: ["CONTRIBUTION", "MONTHLY_CONTRIBUTION", "PAYMENT", "COMMITMENT", "LEDGER"] },
-    },
-    orderBy: { timestamp: "desc" },
-    include: { performedBy: { select: { name: true, role: true } } },
-  });
-
-  const latestContribution = await prisma.monthlyContribution.findFirst({
-    where: { fundId: fund.id },
-    orderBy: { updatedAt: "desc" },
-    include: { verifiedBy: { select: { name: true, role: true } } },
-  });
-
-  let lastUpdatedAt = shareLink.updatedAt;
-  let lastUpdatedByName = "ফান্ড ম্যানেজমেন্ট টিম";
-
-  if (latestActivity?.timestamp && latestActivity.timestamp > lastUpdatedAt) {
-    lastUpdatedAt = latestActivity.timestamp;
-    if (latestActivity.performedBy?.name) {
-      lastUpdatedByName = latestActivity.performedBy.name;
-    }
-  } else if (latestContribution?.updatedAt && latestContribution.updatedAt > lastUpdatedAt) {
-    lastUpdatedAt = latestContribution.updatedAt;
-    if (latestContribution.verifiedBy?.name) {
-      lastUpdatedByName = latestContribution.verifiedBy.name;
-    }
-  }
-
-  const lastUpdatedAtFormatted = formatBengaliDateTime(lastUpdatedAt);
+  const ledgerData = await getReadOnlyFundLedgerData(fund.id, shareLink.updatedAt);
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 selection:bg-emerald-200">
@@ -212,12 +106,12 @@ export default async function SharedLedgerPage({ params }: SharedLedgerPageProps
         <SharedLedgerViewClient
           token={token}
           fundTitle={fund.title}
-          months={months}
-          members={sharedMembers}
-          columnTotals={columnTotals}
-          grandTotal={grandTotal}
-          lastUpdatedAtFormatted={lastUpdatedAtFormatted}
-          lastUpdatedByName={lastUpdatedByName}
+          months={ledgerData.months}
+          members={ledgerData.members}
+          columnTotals={ledgerData.columnTotals}
+          grandTotal={ledgerData.grandTotal}
+          lastUpdatedAtFormatted={ledgerData.lastUpdatedAtFormatted}
+          lastUpdatedByName={ledgerData.lastUpdatedByName}
         />
       </main>
 

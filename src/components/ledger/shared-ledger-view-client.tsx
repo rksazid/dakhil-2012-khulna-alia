@@ -34,7 +34,10 @@ export interface SharedLedgerMember {
 }
 
 export interface SharedLedgerViewClientProps {
-  token: string;
+  token?: string;
+  downloadEndpoint?: string;
+  badgeLabel?: string;
+  descriptionText?: string;
   fundTitle: string;
   months: string[];
   members: SharedLedgerMember[];
@@ -46,6 +49,9 @@ export interface SharedLedgerViewClientProps {
 
 export function SharedLedgerViewClient({
   token,
+  downloadEndpoint,
+  badgeLabel = "পাবলিক শেয়ারকৃত অফিসিয়াল লেজার",
+  descriptionText = "দাখিল ২০১২ ব্যাচ খুলনা আলিয়া মাদ্রাসার কেন্দ্রীয় স্প্রেডশিট লেজার। স্বচ্ছতা নিশ্চিতকরণে সদস্যদের মাসিক ওয়াদা ও পরিশোধের রিয়েলটাইম স্থিতি।",
   fundTitle,
   months,
   members,
@@ -54,6 +60,7 @@ export function SharedLedgerViewClient({
   lastUpdatedAtFormatted,
   lastUpdatedByName,
 }: SharedLedgerViewClientProps) {
+  const apiBase = downloadEndpoint || (token ? `/api/ledger/share/${token}` : "");
   const [search, setSearch] = useState("");
   const [viewMode, setViewMode] = useState<"spreadsheet" | "chunked">("spreadsheet");
   const [isDownloadingPdf, setIsDownloadingPdf] = useState(false);
@@ -94,13 +101,14 @@ export function SharedLedgerViewClient({
   );
 
   const handleDownloadPdf = async () => {
+    if (!apiBase) return;
     try {
       setIsDownloadingPdf(true);
-      const url = `/api/ledger/share/${token}?format=pdf`;
+      const url = `${apiBase}?format=pdf`;
       const res = await fetch(url);
       if (!res.ok) {
         // Fallback to opening printable HTML if PDF service is temporarily unavailable
-        window.open(`/api/ledger/share/${token}?format=html`, "_blank");
+        window.open(`${apiBase}?format=html`, "_blank");
         return;
       }
       const blob = await res.blob();
@@ -114,7 +122,7 @@ export function SharedLedgerViewClient({
       window.URL.revokeObjectURL(downloadUrl);
     } catch (e) {
       console.warn("Direct PDF download failed, falling back to print view:", e);
-      window.open(`/api/ledger/share/${token}?format=html`, "_blank");
+      window.open(`${apiBase}?format=html`, "_blank");
     } finally {
       setIsDownloadingPdf(false);
     }
@@ -157,13 +165,13 @@ export function SharedLedgerViewClient({
           <div className="space-y-2">
             <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-800/80 text-amber-300 text-xs font-bold border border-emerald-700/60 backdrop-blur-xs">
               <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-              <span>পাবলিক শেয়ারকৃত অফিসিয়াল লেজার</span>
+              <span>{badgeLabel}</span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight">
               {fundTitle}
             </h1>
             <p className="text-xs sm:text-sm text-emerald-100/90 max-w-2xl leading-relaxed">
-              দাখিল ২০১২ ব্যাচ খুলনা আলিয়া মাদ্রাসার কেন্দ্রীয় স্প্রেডশিট লেজার। স্বচ্ছতা নিশ্চিতকরণে সদস্যদের মাসিক ওয়াদা ও পরিশোধের রিয়েলটাইম স্থিতি।
+              {descriptionText}
             </p>
           </div>
 

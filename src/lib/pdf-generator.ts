@@ -1,6 +1,7 @@
 import prisma from "@/lib/prisma";
 import { formatBengaliDate, formatBengaliDateTime, formatCurrency, toBengaliNumber } from "@/lib/utils";
 import { sortMonthYears } from "@/lib/months";
+import { getReadOnlyFundLedgerData } from "@/lib/ledger-data";
 import { PaymentStatus } from "@prisma/client";
 import QRCode from "qrcode";
 import fs from "fs";
@@ -1244,122 +1245,18 @@ export function generateLedgerHtml(data: LedgerPdfData): string {
 </html>`;
 }
 
-export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: Buffer; filename: string; html: string }> {
-  const shareLink = await prisma.ledgerShareLink.findUnique({
-    where: { token },
-    include: { fund: true },
-  });
-
-  if (!shareLink || !shareLink.isActive || !shareLink.fund) {
-    throw new Error("শেয়ার লিঙ্কটি সক্রিয় নেই অথবা মুছে ফেলা হয়েছে।");
-  }
-
-  const fund = shareLink.fund;
-
-  // 1. Fetch contributions distinct months
-  const dbContributions = await prisma.monthlyContribution.findMany({
-    where: { fundId: fund.id, status: PaymentStatus.VERIFIED },
-    select: { monthYear: true },
-    distinct: ["monthYear"],
-  });
-
-  const baseMonths = ["অক্টোবর-২৬", "নভেম্বর-২৬", "ডিসেম্বর-২৬", "জানুয়ারি-২৭", "ফেব্রুয়ারি-২৭", "মার্চ-২৭"];
-  const allMonthsSet = new Set<string>([...baseMonths]);
-  dbContributions.forEach((c) => {
-    if (c.monthYear) allMonthsSet.add(c.monthYear);
-  });
-  const months = sortMonthYears(Array.from(allMonthsSet));
-
-  // 2. Fetch all active members and verified contributions
-  const members = await prisma.user.findMany({
-    where: { isActive: true },
-    select: {
-      id: true,
-      name: true,
-      phone: true,
-      classRoll: true,
-      studentGroup: true,
-      isAnonymous: true,
-      commitments: {
-        where: { fundId: fund.id },
-        select: { committedAmount: true },
-      },
-      contributions: {
-        where: { fundId: fund.id, status: PaymentStatus.VERIFIED },
-        select: { monthYear: true, amountPaid: true },
-      },
-    },
-    orderBy: [{ role: "asc" }, { name: "asc" }],
-  });
-
-  // Calculate column totals
-  const columnTotals: Record<string, number> = {};
-  months.forEach((m: string) => {
-    columnTotals[m] = 0;
-  });
-
-  let anonymousCounter = 0;
-  const ledgerPdfMembers: LedgerPdfMember[] = members.map((m) => {
-    const contributionMap: Record<string, number> = {};
-    m.contributions.forEach((c) => {
-      const amt = Number(c.amountPaid);
-      contributionMap[c.monthYear] = (contributionMap[c.monthYear] || 0) + amt;
-      columnTotals[c.monthYear] = (columnTotals[c.monthYear] || 0) + amt;
-    });
-
-    const isAnon = m.isAnonymous;
-    if (isAnon) anonymousCounter += 1;
-
-    return {
-      id: m.id,
-      name: isAnon ? `গোপন দাতা #${toBengaliNumber(anonymousCounter)}` : m.name,
-      phone: isAnon ? "" : m.phone,
-      classRoll: isAnon ? null : m.classRoll,
-      studentGroup: isAnon ? null : m.studentGroup,
-      committedAmount: m.commitments[0]?.committedAmount
-        ? Number(m.commitments[0].committedAmount)
-        : null,
-      contributions: contributionMap,
-    };
-  });
-
-  const grandTotal = Object.values(columnTotals).reduce((a, b) => a + b, 0);
-
-  // 3. Find latest update time and who updated it
-  const latestActivity = await prisma.activityLog.findFirst({
-    where: {
-      fundId: fund.id,
-      entityType: { in: ["CONTRIBUTION", "MONTHLY_CONTRIBUTION", "PAYMENT", "COMMITMENT", "LEDGER"] },
-    },
-    orderBy: { timestamp: "desc" },
-    include: { performedBy: { select: { name: true, role: true } } },
-  });
-
-  const latestContribution = await prisma.monthlyContribution.findFirst({
-    where: { fundId: fund.id },
-    orderBy: { updatedAt: "desc" },
-    include: { verifiedBy: { select: { name: true, role: true } } },
-  });
-
-  let lastUpdatedAt = shareLink.updatedAt;
-  let lastUpdatedByName = "ফান্ড ম্যানেজমেন্ট টিম";
-
-  if (latestActivity?.timestamp && latestActivity.timestamp > lastUpdatedAt) {
-    lastUpdatedAt = latestActivity.timestamp;
-    if (latestActivity.performedBy?.name) {
-      lastUpdatedByName = latestActivity.performedBy.name;
-    }
-  } else if (latestContribution?.updatedAt && latestContribution.updatedAt > lastUpdatedAt) {
-    lastUpdatedAt = latestContribution.updatedAt;
-    if (latestContribution.verifiedBy?.name) {
-      lastUpdatedByName = latestContribution.verifiedBy.name;
-    }
-  }
-
-  const lastUpdatedAtFormatted = formatBengaliDateTime(lastUpdatedAt);
-
-  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dakhil2012-alia.vercel.app";
-  const verificationUrl = `${baseUrl.replace(/\/+$/, "")}/ledger/share/${token}`;
+export async function generateFundLedgerPdfBuffer({
+  fundId,
+  fundTitle,
+  verificationUrl,
+  fallbackUpdatedAt,
+}: {
+  fundId: string;
+  fundTitle: string;
+  verificationUrl: string;
+  fallbackUpdatedAt?: Date;
+}): Promise<{ buffer: Buffer; filename: string; html: string }> {
+  const ledgerData = await getReadOnlyFundLedgerData(fundId, fallbackUpdatedAt);
 
   let qrCodeDataUrl: string | undefined = undefined;
   try {
@@ -1384,13 +1281,13 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
   }
 
   const html = generateLedgerHtml({
-    fundTitle: fund.title,
-    months,
-    members: ledgerPdfMembers,
-    columnTotals,
-    grandTotal,
-    lastUpdatedAtFormatted,
-    lastUpdatedByName,
+    fundTitle,
+    months: ledgerData.months,
+    members: ledgerData.members,
+    columnTotals: ledgerData.columnTotals,
+    grandTotal: ledgerData.grandTotal,
+    lastUpdatedAtFormatted: ledgerData.lastUpdatedAtFormatted,
+    lastUpdatedByName: ledgerData.lastUpdatedByName,
     verificationUrl,
     qrCodeDataUrl,
     logoBase64,
@@ -1426,7 +1323,7 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
 
       return {
         buffer,
-        filename: `Ledger-${fund.title.replace(/\s+/g, "_")}-${new Date().toISOString().slice(0, 10)}.pdf`,
+        filename: `Ledger-${fundTitle.replace(/\s+/g, "_")}-${new Date().toISOString().slice(0, 10)}.pdf`,
         html,
       };
     } catch (err) {
@@ -1435,4 +1332,25 @@ export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: 
   }
 
   throw lastError || new Error("PDF জেনারেট করতে সমস্যা হয়েছে।");
+}
+
+export async function generateLedgerPdfBuffer(token: string): Promise<{ buffer: Buffer; filename: string; html: string }> {
+  const shareLink = await prisma.ledgerShareLink.findUnique({
+    where: { token },
+    include: { fund: true },
+  });
+
+  if (!shareLink || !shareLink.isActive || !shareLink.fund) {
+    throw new Error("শেয়ার লিঙ্কটি সক্রিয় নেই অথবা মুছে ফেলা হয়েছে।");
+  }
+
+  const baseUrl = process.env.NEXT_PUBLIC_APP_URL || "https://dakhil2012-alia.vercel.app";
+  const verificationUrl = `${baseUrl.replace(/\/+$/, "")}/ledger/share/${token}`;
+
+  return generateFundLedgerPdfBuffer({
+    fundId: shareLink.fund.id,
+    fundTitle: shareLink.fund.title,
+    verificationUrl,
+    fallbackUpdatedAt: shareLink.updatedAt,
+  });
 }
